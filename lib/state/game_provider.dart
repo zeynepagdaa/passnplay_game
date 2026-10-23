@@ -41,11 +41,7 @@ class GameProvider extends ChangeNotifier {
     _loadCustomPacksFromDisk();
   }
 
-  void resolveVotingResult() {
-    if (_engine == null) return;
-    _engine!.resolveVotingResult();
-    notifyListeners();
-  }
+ 
 
   // ---------------------------------------------------------------
   // Oyuncu Yönetimi (Kurulum ekranı)
@@ -265,10 +261,16 @@ class GameProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void submitVote(String voterId, String votedPlayerId) {
-    _engine!.submitVote(voterId, votedPlayerId);
+ 
+    void submitVote(String voterId, String votedPlayerId) {
+    engine?.submitVote(voterId, votedPlayerId);
     notifyListeners();
   }
+
+    void resolveVotingResult() {
+      engine?.resolveVotingResult();
+      notifyListeners();
+    }
 
   void resolveReveal() {
     _engine!.resolveReveal();
@@ -301,4 +303,20 @@ class GameProvider extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  void addPlayerMidGame(String name) {
+  if (name.trim().isEmpty) return;
+  _engine?.addPlayerMidGame(name.trim());
+  notifyListeners();
+}
+
+void removePlayerMidGame(String playerId) {
+  try {
+    _engine?.removePlayerMidGame(playerId);
+    notifyListeners();
+  } catch (e) {
+    // En az 3 oyuncu kuralı ihlal edilirse hata fırlatabilir
+    rethrow;
+  }
+}
 }

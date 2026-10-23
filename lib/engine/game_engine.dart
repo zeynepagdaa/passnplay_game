@@ -1,14 +1,12 @@
-
-
-//Oyunun merkezi state machine'i. Tüm faz geçişleri burada yönetilir:
+// Oyunun merkezi state machine'i. Tüm faz geçişleri burada yönetilir:
 //
-//  DEALING -> DISCUSSION -> VOTING -> REVEAL
-//    -> (BLACK yakalandı, hâlâ gizli casus var) -> DISCUSSION (yeni döngü)
+//   DEALING -> DISCUSSION -> VOTING -> REVEAL
+//     -> (BLACK yakalandı, hâlâ gizli casus var) -> DISCUSSION (yeni döngü)
 //     -> (BLACK yakalandı, tüm casuslar bulundu) -> RESULT (INNOCENTS)
 //   -> (WHITE yakalandı) -> WHITE_GUESS -> RESULT
 //   -> (MAIN yanlışlıkla elendi) -> RESULT (SPIES)
 //
-//KARMA MOD DEVAM KURALI (kullanıcı onaylı tasarım kararı):
+// KARMA MOD DEVAM KURALI (kullanıcı onaylı tasarım kararı):
 // Bir turda hem Siyah hem Beyaz kart varsa ve oylamada sadece biri
 // yakalanırsa, tur BİTMEZ. Yakalanan casus `activeOrder`dan çıkarılır
 // (artık oy kullanamaz/oylanamaz) ve tartışma/oylama, hâlâ gizli casus
@@ -18,7 +16,7 @@
 // döngüsünde) yakalanmış bir casus artık "bulunmuş" sayılır ve puan
 // almaz — sadece sona kadar tespit edilemeyen casuslar ödüllendirilir.
 //
-//HATA YÖNETİMİ: Yanlış fazda çağrılan metotlar açık bir StateError
+// HATA YÖNETİMİ: Yanlış fazda çağrılan metotlar açık bir StateError
 // fırlatır (UI'ın state machine kurallarını yanlışlıkla ihlal etmesini erken yakalamak için).
 
 import '../models/player.dart';
@@ -33,14 +31,16 @@ import 'word_selection.dart';
 const int scoreInnocentWin = 1; // Masumlar kazanınca her masum +1
 const int scoreSpyWin = 2; // Casus(lar) kazanınca (sona kadar gizli kalan) her casus +2
 const int scoreWhiteSoloWin = 3; // Beyaz kart tek başına kazanınca +3
-//Siyah kart, beyaz kart, karışık tercihi
+
+// Siyah kart, beyaz kart, karışık tercihi
 enum SpyMode { blackOnly, whiteOnly, mixed }
+
 class GameEngine {
   late final GameState _state;
   final Map<String, Player> _players;
   final List<WordPair> _wordPool;
   final Set<String> _usedPairIds = {};
-  
+
   GameEngine(List<Player> players, GameSettings settings, List<WordPair> wordPool)
       : _players = {for (final p in players) p.id: p},
         _wordPool = wordPool {
@@ -49,7 +49,7 @@ class GameEngine {
       players: players.map((p) => p.id).toList(),
     );
   }
-  
+
   GameState getState() => _state;
 
   Player getPlayer(String playerId) {
@@ -120,6 +120,44 @@ class GameEngine {
     _state.currentRoundIndex = _state.rounds.length - 1;
     _state.status = GameStatus.inProgress;
     return round;
+  }
+
+  /// Mevcut turdaki kelime çiftini atlar ve yeni kelimelerle rolleri baştan dağıtır.
+  RoundState rerollCurrentRoundWords({SpyModePreference spyPreference = SpyModePreference.random}) {
+    _assertPhase(RoundPhase.dealing);
+    final currentRound = getCurrentRound();
+
+    final newWordPair = pickNextWordPair(_wordPool, _usedPairIds);
+    _usedPairIds.add(newWordPair.id);
+
+    final playerIds = _players.keys.toList();
+
+    final distribution = calculateSpyDistribution(
+      playerIds.length,
+      preference: spyPreference,
+      maxSpyRatio: _state.settings.maxSpyRatio,
+    );
+    final selection = pickSpyPlayers(playerIds, distribution);
+
+    final newAssignments = buildAssignments(
+      playerIds,
+      newWordPair.mainWord,
+      newWordPair.spyWord,
+      selection.blackCardPlayerIds,
+      selection.whiteCardPlayerIds,
+    );
+
+    final updatedRound = RoundState(
+      roundNumber: currentRound.roundNumber,
+      wordPair: newWordPair,
+      assignments: newAssignments,
+      turnOrder: currentRound.turnOrder,
+      activeOrder: List<String>.from(currentRound.turnOrder),
+      spyCount: SpyCount(black: distribution.blackCount, white: distribution.whiteCount),
+    );
+
+    _state.rounds[_state.currentRoundIndex] = updatedRound;
+    return updatedRound;
   }
 
   // -----------------------------------------------------------------
@@ -199,9 +237,7 @@ class GameEngine {
   }
 
   /// En çok oyu alan oyuncuyu döner. Eşitlik durumunda `activeOrder`
-  /// içinde daha ÖNCE gelen oyuncu tercih edilir (oy verme sırasına göre
-  /// DEĞİL — bu, TS prototipinde bulunup düzeltilen bir hatanın Dart
-  /// tarafında baştan doğru yazılmış hâlidir).
+  /// içinde daha ÖNCE gelen oyuncu tercih edilir.
   String _tallyVotes(Map<String, String> votes, List<String> activeOrder) {
     final counts = <String, int>{};
     for (final votedId in votes.values) {
@@ -317,9 +353,7 @@ class GameEngine {
 
     round.whiteCardGuess =
         WhiteCardGuess(playerId: playerId, guessedWord: guessedWord, isCorrect: isCorrect);
-    // Doğru tahmin: Beyaz Kart TEK BAŞINA kazanır (bu WHITE'a özgü sabit
-    // bir kuraldır, gizli kalan başka casus olsa bile tur burada biter).
-    // Yanlış tahmin: tüm (sona kadar gizli kalan) casuslar kazanır.
+
     round.winner = isCorrect ? RoundWinner.whiteCardSolo : RoundWinner.spies;
 
     _applyScoring(round);
@@ -340,10 +374,6 @@ class GameEngine {
         }
         break;
       case RoundWinner.spies:
-        // TASARIM NOTU (Karma Mod): Bu turda daha önce yakalanıp elenmiş
-        // bir casus (round.eliminatedPlayerIds) artık "bulunmuş" sayılır
-        // ve casusların nihai zaferinden puan almaz. Sadece sona kadar
-        // TESPİT EDİLEMEDEN kalan casuslar ödüllendirilir.
         for (final a in round.assignments) {
           final isSpy = a.cardType == CardType.black || a.cardType == CardType.white;
           final wasCaughtEarlier = round.eliminatedPlayerIds.contains(a.playerId);
@@ -372,4 +402,26 @@ class GameEngine {
   void endGame() {
     _state.status = GameStatus.finished;
   }
+
+  // -----------------------------------------------------------------
+  // 9) DİNAMİK OYUNCU YÖNETİMİ (Tur aralarında ekle/çıkar)
+  // -----------------------------------------------------------------
+  void addPlayerMidGame(String name) {
+    final newId = 'player_${DateTime.now().millisecondsSinceEpoch}';
+    final newPlayer = Player(id: newId, name: name, score: 0);
+    
+    _players[newId] = newPlayer;
+    if (!_state.players.contains(newId)) {
+      _state.players.add(newId);
+    }
+  }
+
+  void removePlayerMidGame(String playerId) {
+    if (_players.length <= 3) {
+      throw StateError('Oyunu sürdürmek için en az 3 oyuncu kalmalıdır.');
+    }
+    _players.remove(playerId);
+    _state.players.remove(playerId);
+  }
 }
+

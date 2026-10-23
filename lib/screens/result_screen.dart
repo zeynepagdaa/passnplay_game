@@ -2,260 +2,260 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../models/game_state.dart';
 import '../state/game_provider.dart';
+import '../models/player.dart';
 
 class ResultScreen extends StatelessWidget {
   const ResultScreen({super.key});
 
+  void _showAddPlayerDialog(BuildContext context, GameProvider provider) {
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF232332),
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: Theme.of(context).colorScheme.primary, width: 1.5),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          'YENİ OYUNCU',
+          style: GoogleFonts.bungee(
+            color: Theme.of(context).colorScheme.primary,
+            fontSize: 16,
+          ),
+          textAlign: TextAlign.center,
+        ),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            hintText: 'Oyuncu Adı',
+            hintStyle: const TextStyle(color: Colors.white30),
+            filled: true,
+            fillColor: Colors.black26,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('İPTAL', style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              foregroundColor: Colors.black,
+            ),
+            onPressed: () {
+              if (controller.text.trim().isNotEmpty) {
+                provider.addPlayerMidGame(controller.text.trim());
+                Navigator.pop(ctx);
+              }
+            },
+            child: const Text('EKLE', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showRemovePlayerConfirmation(BuildContext context, GameProvider provider, Player player) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF232332),
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: Colors.redAccent, width: 2),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          'OYUNCUYU ÇIKAR?',
+          style: GoogleFonts.bungee(color: Colors.redAccent, fontSize: 16),
+          textAlign: TextAlign.center,
+        ),
+        content: Text(
+          '${player.name} oyundan çıkarılsın mı?\n(Mevcut skoru sıfırlanacaktır)',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, fontSize: 14),
+        ),
+        actionsAlignment: MainAxisAlignment.spaceEvenly,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('VAZGEÇ', style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () {
+              try {
+                provider.removePlayerMidGame(player.id);
+                Navigator.pop(ctx);
+              } catch (e) {
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Oyunda en az 3 kişi kalmalıdır!'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+            child: const Text('ÇIKAR', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GameProvider>();
-    final round = provider.currentRound!;
-
-    final (title, accentColor, emoji) = switch (round.winner!) {
-      RoundWinner.innocents => (
-          'MASUMLAR KAZANDI!',
-          Theme.of(context).colorScheme.primary, // Elektrik mavisi
-          '🛡️',
-        ),
-      RoundWinner.spies => (
-          'CASUSLAR KAZANDI!',
-          Theme.of(context).colorScheme.error, // Fuşya
-          '🎭',
-        ),
-      RoundWinner.whiteCardSolo => (
-          'BEYAZ KART KAZANDI!',
-          Theme.of(context).colorScheme.secondary, // Neon Sarı
-          '⚪',
-        ),
-    };
-
-    final isWhiteCardSolo = round.winner == RoundWinner.whiteCardSolo;
-    final whiteGuesserName = isWhiteCardSolo
-        ? provider.players
-            .firstWhere((p) => p.id == round.whiteCardGuess?.playerId)
-            .name
-        : '';
+    final players = provider.players;
 
     return Scaffold(
+      backgroundColor: const Color(0xFF1A1A24),
       appBar: AppBar(
-        title: Text('TUR ${round.roundNumber} TAMAMLANDI'),
+        title: Text('TUR SONUCU', style: GoogleFonts.bungee()),
         centerTitle: true,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Kazanan İlan Kartı
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: accentColor, width: 2),
-                ),
-                child: Column(
-                  children: [
-                    Text(emoji, style: const TextStyle(fontSize: 40)),
-                    const SizedBox(height: 8),
-                    Text(
-                      title,
-                      style: GoogleFonts.bungee(
-                        fontSize: 22,
-                        color: accentColor,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    if (isWhiteCardSolo) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        '$whiteGuesserName ana kelimeyi tahmin ederek turu tek başına kazandı!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Theme.of(context).colorScheme.secondary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ],
+              Text(
+                'SKOR TABLOSU',
+                style: GoogleFonts.bungee(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontSize: 20,
                 ),
               ),
-              const SizedBox(height: 14),
-
-              // Kelimelerin Açıklanması
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'ANA KELİME',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.2,
-                              color: Colors.white54,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            round.wordPair.mainWord,
-                            style: GoogleFonts.bungee(
-                              fontSize: 16,
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 32,
-                      color: Colors.white24,
-                      margin: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'SİYAH KELİME',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.2,
-                              color: Colors.white54,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            round.wordPair.spyWord,
-                            style: GoogleFonts.bungee(
-                              fontSize: 16,
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              const SizedBox(height: 6),
+              const Text(
+                'Oyuncuyu çıkarmak için adına dokunun',
+                style: TextStyle(color: Colors.white38, fontSize: 12),
               ),
               const SizedBox(height: 16),
 
-              Text(
-                'LİDER TABLOSU',
-                style: GoogleFonts.bungee(
-                  fontSize: 18,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 8),
-
-              // Sıralı Oyuncu Listesi
+              // Oyuncu Listesi
               Expanded(
-                child: ListView.separated(
-                  itemCount: provider.playersByScoreDesc().length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                child: ListView.builder(
+                  itemCount: players.length + 1, // +1 "Oyuncu Ekle" butonu için
                   itemBuilder: (context, index) {
-                    final p = provider.playersByScoreDesc()[index];
-                    final isLeader = index == 0 && p.score > 0;
-
-                    return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: isLeader
-                              ? Theme.of(context).colorScheme.secondary
-                              : Colors.transparent,
-                          width: isLeader ? 1.5 : 0,
+                    if (index == players.length) {
+                      // En alttaki "+ OYUNCU EKLE" Butonu
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _showAddPlayerDialog(context, provider),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.person_add_alt_1_rounded,
+                                    color: Theme.of(context).colorScheme.primary, size: 22),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'OYUNCU EKLE',
+                                  style: GoogleFonts.bungee(
+                                    color: Theme.of(context).colorScheme.primary,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: isLeader
-                                  ? Theme.of(context).colorScheme.secondary
-                                  : const Color(0xFF1A1A24),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              isLeader ? '👑' : '${index + 1}',
-                              style: TextStyle(
-                                fontSize: isLeader ? 14 : 12,
-                                fontWeight: FontWeight.bold,
-                                color: isLeader ? Colors.black : Colors.white70,
-                              ),
-                            ),
+                      );
+                    }
+
+                    final player = players[index];
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => _showRemovePlayerConfirmation(context, provider, player),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.surface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white12),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              p.name,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 16,
+                                backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
+                                child: Text(
+                                  player.name.isNotEmpty ? player.name[0].toUpperCase() : '?',
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.primary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF1A1A24),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              '${p.score} P',
-                              style: GoogleFonts.bungee(
-                                fontSize: 13,
-                                color: Theme.of(context).colorScheme.secondary,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  player.name,
+                                  style: GoogleFonts.bungee(color: Colors.white, fontSize: 14),
+                                ),
                               ),
-                            ),
+                              Text(
+                                '${player.score} P',
+                                style: GoogleFonts.bungee(
+                                  color: Theme.of(context).colorScheme.secondary,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const Icon(Icons.remove_circle_outline_rounded, color: Colors.white24, size: 18),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     );
                   },
                 ),
               ),
 
-              // Sonraki Tura Geç Butonu (Kullanıcının belirlediği modu koruyarak startNewRound çağrılır)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
+              const SizedBox(height: 12),
+              // Sonraki Tur Butonu
+              SizedBox(
+                width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Theme.of(context).colorScheme.primary,
                     foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    padding: const EdgeInsets.symmetric(vertical: 18),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
                     ),
                     elevation: 0,
                   ),
                   onPressed: () {
-                    provider.finishRound();
-                    provider.startNewRound(); // Setup'ta seçilen modu korur
+                    provider.startNewRound();
                   },
                   child: Text(
-                    'SONRAKİ TUR',
+                    'SONRAKİ TURU BAŞLAT',
                     style: GoogleFonts.bungee(fontSize: 16),
                   ),
                 ),
