@@ -1,24 +1,3 @@
-// Oyunun merkezi state machine'i. Tüm faz geçişleri burada yönetilir:
-//
-//   DEALING -> DISCUSSION -> VOTING -> REVEAL
-//     -> (BLACK yakalandı, hâlâ gizli casus var) -> DISCUSSION (yeni döngü)
-//     -> (BLACK yakalandı, tüm casuslar bulundu) -> RESULT (INNOCENTS)
-//   -> (WHITE yakalandı) -> WHITE_GUESS -> RESULT
-//   -> (MAIN yanlışlıkla elendi) -> RESULT (SPIES)
-//
-// KARMA MOD DEVAM KURALI (kullanıcı onaylı tasarım kararı):
-// Bir turda hem Siyah hem Beyaz kart varsa ve oylamada sadece biri
-// yakalanırsa, tur BİTMEZ. Yakalanan casus `activeOrder`dan çıkarılır
-// (artık oy kullanamaz/oylanamaz) ve tartışma/oylama, hâlâ gizli casus
-// kalmayana ya da bir masum yanlışlıkla elenene kadar devam eder.
-//
-// PUANLAMA NOTU: SPIES kazandığında, bu turda DAHA ÖNCE (Karma Mod
-// döngüsünde) yakalanmış bir casus artık "bulunmuş" sayılır ve puan
-// almaz — sadece sona kadar tespit edilemeyen casuslar ödüllendirilir.
-//
-// HATA YÖNETİMİ: Yanlış fazda çağrılan metotlar açık bir StateError
-// fırlatır (UI'ın state machine kurallarını yanlışlıkla ihlal etmesini erken yakalamak için).
-
 import '../models/player.dart';
 import '../models/word_pack.dart';
 import '../models/card_assignment.dart';
@@ -27,13 +6,9 @@ import 'spy_distribution.dart';
 import 'turn_order.dart';
 import 'word_selection.dart';
 
-// --- Puanlama sabitleri ---
-const int scoreInnocentWin = 1; // Masumlar kazanınca her masum +1
-const int scoreSpyWin = 2; // Casus(lar) kazanınca (sona kadar gizli kalan) her casus +2
-const int scoreWhiteSoloWin = 3; // Beyaz kart tek başına kazanınca +3
-
-// Siyah kart, beyaz kart, karışık tercihi
-enum SpyMode { blackOnly, whiteOnly, mixed }
+const int scoreInnocentWin = 1;
+const int scoreSpyWin = 2;
+const int scoreWhiteSoloWin = 3;
 
 class GameEngine {
   late final GameState _state;
@@ -74,9 +49,6 @@ class GameEngine {
     }
   }
 
-  // -----------------------------------------------------------------
-  // 1) TUR BAŞLATMA (SETUP -> DEALING)
-  // -----------------------------------------------------------------
   RoundState startNewRound({SpyModePreference spyPreference = SpyModePreference.random}) {
     final roundNumber = _state.rounds.length + 1;
     final allPlayers = _players.values.toList();
@@ -122,8 +94,7 @@ class GameEngine {
     return round;
   }
 
-  /// Mevcut turdaki kelime çiftini atlar ve yeni kelimelerle rolleri baştan dağıtır.
-  RoundState rerollCurrentRoundWords({SpyModePreference spyPreference = SpyModePreference.random}) {
+  RoundState rerollCurrentRoundWords({required SpyModePreference spyPreference}) {
     _assertPhase(RoundPhase.dealing);
     final currentRound = getCurrentRound();
 
@@ -160,18 +131,12 @@ class GameEngine {
     return updatedRound;
   }
 
-  // -----------------------------------------------------------------
-  // 2) DEALING FAZI — Pass & Play kart görüntüleme sırası
-  // -----------------------------------------------------------------
-
-  /// Sırası gelen oyuncunun id'sini döner ("Telefonu X'e verin" ekranı için).
   String getPlayerAwaitingCardView() {
     _assertPhase(RoundPhase.dealing);
     final round = getCurrentRound();
     return round.turnOrder[round.currentTurnIndex];
   }
 
-  /// İlgili oyuncunun kartını görüntülediğini işaretler ve sırayı ilerletir.
   void confirmCardViewed(String playerId) {
     _assertPhase(RoundPhase.dealing);
     final round = getCurrentRound();
@@ -189,17 +154,12 @@ class GameEngine {
     }
   }
 
-  // -----------------------------------------------------------------
-  // 3) DISCUSSION FAZI — ipucu söyleme sırası (activeOrder üzerinden)
-  // -----------------------------------------------------------------
-
   String getPlayerAwaitingClue() {
     _assertPhase(RoundPhase.discussion);
     final round = getCurrentRound();
     return round.activeOrder[round.currentTurnIndex];
   }
 
-  /// Bir sonraki oyuncuya geçer. Herkes ipucunu söyledikten sonra VOTING'e geçilir.
   void advanceDiscussionTurn() {
     _assertPhase(RoundPhase.discussion);
     final round = getCurrentRound();
@@ -210,12 +170,14 @@ class GameEngine {
     }
   }
 
-  // -----------------------------------------------------------------
-  // 4) VOTING FAZI
-  // -----------------------------------------------------------------
+  /// Serbest tartışmayı bitirip doğrudan VOTING fazına geçer.
+  void proceedToVoting() {
+    _assertPhase(RoundPhase.discussion);
+    final round = getCurrentRound();
+    round.currentTurnIndex = 0;
+    round.phase = RoundPhase.voting;
+  }
 
-  /// Sadece hâlâ AKTİF (bu tur içinde daha önce elenmemiş) oyuncular oy
-  /// kullanabilir ve oylanabilir.
   void submitVote(String voterId, String votedPlayerId) {
     _assertPhase(RoundPhase.voting);
     final round = getCurrentRound();
@@ -236,8 +198,6 @@ class GameEngine {
     }
   }
 
-  /// En çok oyu alan oyuncuyu döner. Eşitlik durumunda `activeOrder`
-  /// içinde daha ÖNCE gelen oyuncu tercih edilir.
   String _tallyVotes(Map<String, String> votes, List<String> activeOrder) {
     final counts = <String, int>{};
     for (final votedId in votes.values) {
@@ -264,7 +224,6 @@ class GameEngine {
     return winner;
   }
 
-  /// UI'da tüm oylar tek ekranda girildiyse oylamayı sonlandırıp REVEAL fazına geçirir.
   void resolveVotingResult() {
     _assertPhase(RoundPhase.voting);
     final round = getCurrentRound();
@@ -277,9 +236,6 @@ class GameEngine {
     round.phase = RoundPhase.reveal;
   }
 
-  // -----------------------------------------------------------------
-  // 5) REVEAL FAZI — oylanan oyuncunun kartı açığa çıkar
-  // -----------------------------------------------------------------
   RoundState resolveReveal() {
     _assertPhase(RoundPhase.reveal);
     final round = getCurrentRound();
@@ -292,14 +248,12 @@ class GameEngine {
     }
 
     if (eliminated.cardType == CardType.main) {
-      // Masum yanlışlıkla elendi -> casuslar (kalan hepsi) kazanır, tur biter.
       round.winner = RoundWinner.spies;
       _applyScoring(round);
       round.phase = RoundPhase.result;
       return round;
     }
 
-    // --- CardType.black: KARMA MOD devam kuralı ---
     round.eliminatedPlayerIds.add(eliminatedId);
     round.activeOrder = round.activeOrder.where((id) => id != eliminatedId).toList();
 
@@ -308,14 +262,12 @@ class GameEngine {
         !round.eliminatedPlayerIds.contains(a.playerId));
 
     if (remainingHiddenSpies.isEmpty) {
-      // Tüm casuslar bulundu -> Masumlar kazanır, tur biter.
       round.winner = RoundWinner.innocents;
       _applyScoring(round);
       round.phase = RoundPhase.result;
       return round;
     }
 
-    // Güvenlik ağı: anlamlı bir oylama için en az 2 aktif oyuncu gerekir.
     if (round.activeOrder.length <= 1) {
       round.winner = RoundWinner.innocents;
       _applyScoring(round);
@@ -323,7 +275,6 @@ class GameEngine {
       return round;
     }
 
-    // Hâlâ yakalanmamış casus var -> tur devam eder, yeni döngü.
     round.votes = {};
     round.eliminatedPlayerId = null;
     round.currentTurnIndex = 0;
@@ -338,9 +289,6 @@ class GameEngine {
     );
   }
 
-  // -----------------------------------------------------------------
-  // 6) WHITE_GUESS FAZI — özel Beyaz Kart kuralı
-  // -----------------------------------------------------------------
   RoundState submitWhiteCardGuess(String playerId, String guessedWord) {
     _assertPhase(RoundPhase.whiteGuess);
     final round = getCurrentRound();
@@ -361,9 +309,6 @@ class GameEngine {
     return round;
   }
 
-  // -----------------------------------------------------------------
-  // 7) PUANLAMA (RESULT fazına geçerken bir kez uygulanır)
-  // -----------------------------------------------------------------
   void _applyScoring(RoundState round) {
     switch (round.winner) {
       case RoundWinner.innocents:
@@ -391,9 +336,6 @@ class GameEngine {
     }
   }
 
-  // -----------------------------------------------------------------
-  // 8) TUR SONU
-  // -----------------------------------------------------------------
   bool finishRound() {
     _assertPhase(RoundPhase.result);
     return true;
@@ -403,10 +345,7 @@ class GameEngine {
     _state.status = GameStatus.finished;
   }
 
-  // -----------------------------------------------------------------
-  // 9) DİNAMİK OYUNCU YÖNETİMİ (Tur aralarında ekle/çıkar)
-  // -----------------------------------------------------------------
-  void addPlayerMidGame(String name) {
+  Player addPlayerMidGame(String name) {
     final newId = 'player_${DateTime.now().millisecondsSinceEpoch}';
     final newPlayer = Player(id: newId, name: name, score: 0);
     
@@ -414,6 +353,7 @@ class GameEngine {
     if (!_state.players.contains(newId)) {
       _state.players.add(newId);
     }
+    return newPlayer;
   }
 
   void removePlayerMidGame(String playerId) {
@@ -424,4 +364,3 @@ class GameEngine {
     _state.players.remove(playerId);
   }
 }
-

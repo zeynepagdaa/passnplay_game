@@ -1,49 +1,64 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'state/game_provider.dart';
+import 'package:provider/provider.dart';
+
+import 'state/game_provider.dart'; 
 import 'screens/setup_screen.dart';
 
+
+
 void main() {
-  runApp(const CasusOyunuApp());
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => GameProvider()),
+      ],
+      child: const PassNPlayApp(),
+    ),
+  );
 }
 
-class CasusOyunuApp extends StatelessWidget {
-  const CasusOyunuApp({super.key});
+class PassNPlayApp extends StatelessWidget {
+  const PassNPlayApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => GameProvider(),
-      child: MaterialApp(
-        title: 'Casus Oyunu',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          brightness: Brightness.dark,
-          scaffoldBackgroundColor: const Color(0xFF1A1A24),
-          colorScheme: const ColorScheme.dark(
-            surface: Color(0xFF232332),
-            primary: Color(0xFF00E5FF),
-            secondary: Color(0xFFFFD600),
-            error: Color(0xFFFF3366),
-          ),
-          textTheme: GoogleFonts.outfitTextTheme(ThemeData.dark().textTheme),
-          appBarTheme: AppBarTheme(
-            backgroundColor: const Color(0xFF1A1A24),
-            elevation: 0,
-            centerTitle: true,
-            iconTheme: const IconThemeData(color: Color(0xFF00E5FF)),
-            titleTextStyle: GoogleFonts.bungee(
-              fontSize: 18,
-              color: Colors.white,
-              letterSpacing: 1.1,
-            ),
+    return MaterialApp(
+      title: 'Casus Oyunu',
+      theme: ThemeData(
+        // Arcade Showdown Renkleri
+        scaffoldBackgroundColor: const Color(0xFF1A1A24),
+        primaryColor: const Color(0xFF00E5FF),
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFF00E5FF),    // Onay / Aksiyon
+          secondary: Color(0xFFFF3366),  // Oylama / Casus / İptal
+          tertiary: Color(0xFFFFD600),   // Vurgu / Sayaç / İsim
+          surface: Color(0xFF252536),    // Kart / Drawer zemini
+        ),
+        
+        // Fontlar (Fredoka & Outfit)
+        textTheme: TextTheme(
+          displayMedium: GoogleFonts.fredoka(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 36),
+          headlineLarge: GoogleFonts.fredoka(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 32),
+          headlineMedium: GoogleFonts.fredoka(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 24),
+          titleLarge: GoogleFonts.fredoka(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 20),
+          bodyLarge: GoogleFonts.outfit(color: Colors.white, fontSize: 18),
+          bodyMedium: GoogleFonts.outfit(color: Colors.white70, fontSize: 16),
+        ),
+
+        // Buton Teması
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF00E5FF),
+            foregroundColor: const Color(0xFF1A1A24),
+            textStyle: GoogleFonts.fredoka(fontSize: 22, fontWeight: FontWeight.w600),
+            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 32),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
         ),
-        home: const SetupScreen(),
       ),
+      home: const SetupScreen(), // Başlangıç ekranın
     );
   }
 }

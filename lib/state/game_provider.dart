@@ -31,17 +31,14 @@ class GameProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --- 2) Tartışma Aşaması Ek Tur Durumu ---
   bool _isDiscussionRoundComplete = false;
   bool get isDiscussionRoundComplete => _isDiscussionRoundComplete;
-
+  
   GameProvider() {
     _builtinPack = buildBuiltinWordPack();
     _selectedPackIds.add(_builtinPack.id);
     _loadCustomPacksFromDisk();
   }
-
- 
 
   // ---------------------------------------------------------------
   // Oyuncu Yönetimi (Kurulum ekranı)
@@ -208,7 +205,6 @@ class GameProvider extends ChangeNotifier {
       selectedPackIds: _selectedPackIds.toList(),
     );
     _engine = GameEngine(_players, _settings!, _buildPool());
-    _isDiscussionRoundComplete = false;
     notifyListeners();
     return null;
   }
@@ -218,7 +214,6 @@ class GameProvider extends ChangeNotifier {
   }
 
   RoundState startNewRound() {
-    _isDiscussionRoundComplete = false;
     final round = _engine!.startNewRound(spyPreference: _selectedSpyMode);
     notifyListeners();
     return round;
@@ -229,11 +224,12 @@ class GameProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Tartışma sırasında sırayı ilerletir. Son konuşmacı konuşunca oylamaya hemen geçmez!
+  /// Sıralı konuşma modunda sırayı bir ilerletir (son oyuncudan sonra motor VOTING'e geçer).
   void advanceDiscussionTurn() {
     final round = currentRound;
     if (round == null || _engine == null) return;
 
+    // Son konuşmacı da konuştuysa oylamaya geçiş butonlarını göster
     if (round.currentTurnIndex >= round.activeOrder.length - 1) {
       _isDiscussionRoundComplete = true;
       notifyListeners();
@@ -243,7 +239,7 @@ class GameProvider extends ChangeNotifier {
     }
   }
 
-  // 1 Tur Daha Konuş: Sırayı baştan başlatır
+  // 1 Tur Daha Konuş: Sırayı başa sarar ve butonları gizler
   void restartDiscussionTurn() {
     final round = currentRound;
     if (round == null) return;
@@ -252,25 +248,30 @@ class GameProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Oylamaya Geç: State machine'i VOTING fazına geçirir
+  /// "Oylamaya Geç": serbest tartışmayı bitirip VOTING fazına geçirir.
   void proceedToVoting() {
-    final round = currentRound;
-    if (round == null || _engine == null) return;
+    if (_engine == null) return;
+    _engine!.proceedToVoting();
     _isDiscussionRoundComplete = false;
-    _engine!.advanceDiscussionTurn();
     notifyListeners();
   }
 
- 
-    void submitVote(String voterId, String votedPlayerId) {
+  /// Kart dağıtımı sırasında kelimeleri/rolleri yeniden dağıtır (seçili casus modu korunur).
+  void rerollCurrentRoundWords() {
+    if (_engine == null) return;
+    _engine!.rerollCurrentRoundWords(spyPreference: _selectedSpyMode);
+    notifyListeners();
+  }
+
+  void submitVote(String voterId, String votedPlayerId) {
     engine?.submitVote(voterId, votedPlayerId);
     notifyListeners();
   }
 
-    void resolveVotingResult() {
-      engine?.resolveVotingResult();
-      notifyListeners();
-    }
+  void resolveVotingResult() {
+    engine?.resolveVotingResult();
+    notifyListeners();
+  }
 
   void resolveReveal() {
     _engine!.resolveReveal();
@@ -284,7 +285,6 @@ class GameProvider extends ChangeNotifier {
 
   void finishRound() {
     _engine!.finishRound();
-    _isDiscussionRoundComplete = false;
     notifyListeners();
   }
 
@@ -297,7 +297,6 @@ class GameProvider extends ChangeNotifier {
   void resetGame() {
     _engine = null;
     _settings = null;
-    _isDiscussionRoundComplete = false;
     for (final p in _players) {
       p.score = 0;
     }
@@ -305,18 +304,21 @@ class GameProvider extends ChangeNotifier {
   }
 
   void addPlayerMidGame(String name) {
-  if (name.trim().isEmpty) return;
-  _engine?.addPlayerMidGame(name.trim());
-  notifyListeners();
-}
-
-void removePlayerMidGame(String playerId) {
-  try {
-    _engine?.removePlayerMidGame(playerId);
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || _engine == null) return;
+    
+    final player = _engine!.addPlayerMidGame(trimmed);
+    _players.add(player);
     notifyListeners();
-  } catch (e) {
-    // En az 3 oyuncu kuralı ihlal edilirse hata fırlatabilir
-    rethrow;
   }
-}
+
+  void removePlayerMidGame(String playerId) {
+    try {
+      _engine?.removePlayerMidGame(playerId);
+      _players.removeWhere((p) => p.id == playerId);
+      notifyListeners();
+    } catch (e) {
+      rethrow;
+    }
+  }
 }

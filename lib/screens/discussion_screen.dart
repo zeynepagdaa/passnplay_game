@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../state/game_provider.dart';
 import '../widgets/rules_drawer.dart';
@@ -14,17 +13,29 @@ class DiscussionScreen extends StatelessWidget {
     final provider = context.watch<GameProvider>();
     final players = provider.players;
 
+
     return Scaffold(
-      backgroundColor: const Color(0xFF1A1A24),
       drawer: const RulesDrawer(),
       appBar: AppBar(
         title: Text(
           'TARTIŞMA',
-          style: GoogleFonts.bungee(),
+          style: Theme.of(context).textTheme.headlineMedium,
         ),
         centerTitle: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
+        actions: [
+          Builder(
+            builder: (context) => IconButton(
+              icon: Icon(
+                Icons.help_outline,
+                color: Theme.of(context).colorScheme.primary, // #00E5FF
+                size: 28,
+              ),
+              onPressed: () => Scaffold.of(context).openDrawer(),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         child: Padding(
@@ -33,19 +44,18 @@ class DiscussionScreen extends StatelessWidget {
             children: [
               Text(
                 "SERBEST TARTIŞMA",
-                style: GoogleFonts.bungee(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontSize: 22,
-                ),
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                "Kelimeni unuttuysan kartına tıkla.\nHerkes hazır olduğunda oylamaya geçin.",
+              Text(
+                "Kelimeni unuttuysan kartına tıkla.\nHerkes ipucu verdiğinde oylamaya geçebilirsiniz.",
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70, fontSize: 14, height: 1.4),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.4),
               ),
               const SizedBox(height: 24),
-              
+
               // Kart Izgarası
               Expanded(
                 child: GridView.builder(
@@ -53,7 +63,7 @@ class DiscussionScreen extends StatelessWidget {
                     crossAxisCount: 2,
                     crossAxisSpacing: 16,
                     mainAxisSpacing: 16,
-                    childAspectRatio: 0.85, 
+                    childAspectRatio: 0.85,
                   ),
                   itemCount: players.length,
                   itemBuilder: (context, index) {
@@ -65,40 +75,110 @@ class DiscussionScreen extends StatelessWidget {
                     );
 
                     final word = assignment?.cardType == CardType.black
-                    ? currentRound?.wordPair.spyWord ?? "Bilinmiyor"
-                    : assignment?.cardType == CardType.white
-                        ? "Sen Beyaz Casussun!"
-                        : currentRound?.wordPair.mainWord ?? "Bilinmiyor";
-                    
+                        ? currentRound?.wordPair.spyWord ?? "Bilinmiyor"
+                        : assignment?.cardType == CardType.white
+                            ? "Sen Beyaz Casussun!"
+                            : currentRound?.wordPair.mainWord ?? "Bilinmiyor";
+
+                    // Sadece elenmemiş (aktif) oyuncuların kartları tıklanabilir/görünür olsun
+                    final isActive = currentRound?.activeOrder.contains(player.id) ?? true;
+
+                    if (!isActive) {
+                      return Opacity(
+                        opacity: 0.3,
+                        child: _SecretPlayerCard(
+                          playerName: player.name,
+                          word: "ELENDİ",
+                          isActive: false,
+                        ),
+                      );
+                    }
+
                     return _SecretPlayerCard(
                       playerName: player.name,
                       word: word,
+                      isActive: true,
                     );
                   },
                 ),
               ),
-              
               const SizedBox(height: 16),
-              // Oylamaya Geç Butonu
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.error, // Dikkat çekici buton
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
+
+              // 1 Tur Daha Konuş & Oylamaya Geç Butonları
+              if (provider.isDiscussionRoundComplete) ...[
+                Text(
+                  "Herkes ipucunu verdi!",
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: Theme.of(context).colorScheme.tertiary, // Vurgu Sarı
+                      ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Theme.of(context).colorScheme.surface,
+                          foregroundColor: Theme.of(context).colorScheme.primary,
+                          side: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
+                          padding: const EdgeInsets.symmetric(vertical: 18),
+                        ),
+                        onPressed: () => provider.restartDiscussionTurn(),
+                        child: const Text("1 TUR DAHA KONUŞ", textAlign: TextAlign.center),
+                      ),
                     ),
-                    elevation: 0,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Theme.of(context).colorScheme.secondary, // Kırmızımsı Pembe
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 18),
+                        ),
+                        onPressed: () => provider.proceedToVoting(),
+                        child: const Text("OYLAMAYA GEÇ", textAlign: TextAlign.center),
+                      ),
+                    ),
+                  ],
+                ),
+              ] else ...[
+                // Sıra Devam Ederken (Sadece Sıradakine Geç veya Oylamaya Direk Geçilebilir)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.3)),
                   ),
-                  onPressed: () => provider.proceedToVoting(),
-                  child: Text(
-                    'OYLAMAYA GEÇ',
-                    style: GoogleFonts.bungee(fontSize: 16),
+                  child: Column(
+                    children: [
+                      Text(
+                        "İpucu Sırası:",
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        // Motorun `getPlayerAwaitingClue` ile o anki oyuncu ID'sini alıp ismini buluyoruz
+                        provider.players.firstWhere(
+                              (p) => p.id == provider.engine?.getPlayerAwaitingClue(),
+                              orElse: () => provider.players.first,
+                            ).name,
+                        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                              color: Theme.of(context).colorScheme.tertiary,
+                            ),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: () => provider.advanceDiscussionTurn(),
+                          child: const Text("SIRADAKİNE GEÇ"),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
+              ],
               const SizedBox(height: 12),
             ],
           ),
@@ -111,13 +191,17 @@ class DiscussionScreen extends StatelessWidget {
 class _SecretPlayerCard extends StatelessWidget {
   final String playerName;
   final String word;
+  final bool isActive;
 
   const _SecretPlayerCard({
     required this.playerName,
     required this.word,
+    required this.isActive,
   });
 
   void _showIdentityConfirmation(BuildContext context) {
+    if (!isActive) return;
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -129,30 +213,31 @@ class _SecretPlayerCard extends StatelessWidget {
         ),
         title: Text(
           "KİMLİK ONAYI",
-          style: GoogleFonts.bungee(color: Theme.of(context).colorScheme.primary, fontSize: 16),
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: Theme.of(context).colorScheme.primary,
+              ),
           textAlign: TextAlign.center,
         ),
         content: Text(
           "Sen gerçekten $playerName misin?\n\nKimsenin ekrana bakmadığından emin ol.",
-          style: const TextStyle(color: Colors.white, fontSize: 15),
+          style: Theme.of(context).textTheme.bodyLarge,
           textAlign: TextAlign.center,
         ),
         actionsAlignment: MainAxisAlignment.spaceEvenly,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text("HAYIR", style: TextStyle(color: Colors.white54)),
+            child: Text(
+              "HAYIR",
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Colors.white54),
+            ),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Colors.black,
-            ),
             onPressed: () {
-              Navigator.pop(context); 
+              Navigator.pop(context);
               _showHoldToReveal(context);
             },
-            child: const Text("EVET, BENİM", style: TextStyle(fontWeight: FontWeight.bold)),
+            child: const Text("EVET, BENİM"),
           ),
         ],
       ),
@@ -165,7 +250,7 @@ class _SecretPlayerCard extends StatelessWidget {
       builder: (context) => AlertDialog(
         backgroundColor: Theme.of(context).colorScheme.surface,
         shape: RoundedRectangleBorder(
-          side: const BorderSide(color: Colors.pinkAccent, width: 2),
+          side: BorderSide(color: Theme.of(context).colorScheme.secondary, width: 2), // #FF3366
           borderRadius: BorderRadius.circular(20),
         ),
         content: _HoldToRevealWidget(word: word),
@@ -179,19 +264,21 @@ class _SecretPlayerCard extends StatelessWidget {
       onTap: () => _showIdentityConfirmation(context),
       child: Container(
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface, 
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4) ,
-            width: 1.5
+            color: isActive 
+                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.4) 
+                : Colors.white12,
+            width: 1.5,
           ),
-          boxShadow: [
+          boxShadow: isActive ? [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.2),
               blurRadius: 10,
               offset: const Offset(0, 4),
             )
-          ],
+          ] : null,
         ),
         child: Center(
           child: Column(
@@ -200,13 +287,15 @@ class _SecretPlayerCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+                  color: isActive 
+                      ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.15)
+                      : Colors.white12,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  Icons.fingerprint_rounded, 
-                  color: Theme.of(context).colorScheme.primary, 
-                  size: 36
+                  Icons.fingerprint_rounded,
+                  color: isActive ? Theme.of(context).colorScheme.primary : Colors.white24,
+                  size: 36,
                 ),
               ),
               const SizedBox(height: 16),
@@ -214,7 +303,9 @@ class _SecretPlayerCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8.0),
                 child: Text(
                   playerName,
-                  style: GoogleFonts.bungee(color: Colors.white, fontSize: 14),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontSize: 16,
+                  ),
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -244,29 +335,30 @@ class _HoldToRevealWidgetState extends State<_HoldToRevealWidget> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
+        Text(
           "Gizli Kelimen:",
-          style: TextStyle(color: Colors.white70, fontSize: 14),
+          style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 24),
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 24),
           decoration: BoxDecoration(
-            color: _isRevealed ? Colors.pinkAccent.withValues(alpha: 0.1) : Colors.black26,
+            color: _isRevealed
+                ? Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1) // #FF3366 arka plan
+                : Colors.black26,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: _isRevealed ? Colors.pinkAccent : Colors.white12,
+              color: _isRevealed ? Theme.of(context).colorScheme.secondary : Colors.white12,
               width: 1.5,
             ),
           ),
           child: Center(
             child: Text(
               _isRevealed ? widget.word : "???",
-              style: GoogleFonts.bungee(
-                color: _isRevealed ? Colors.white : Colors.white24,
-                fontSize: 22,
-              ),
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    color: _isRevealed ? Colors.white : Colors.white24,
+                  ),
               textAlign: TextAlign.center,
             ),
           ),
@@ -279,17 +371,19 @@ class _HoldToRevealWidgetState extends State<_HoldToRevealWidget> {
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary,
+              color: Theme.of(context).colorScheme.primary, // #00E5FF
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.visibility, color: Colors.black),
-                SizedBox(width: 8),
+                const Icon(Icons.visibility, color: Color(0xFF1A1A24)),
+                const SizedBox(width: 8),
                 Text(
                   "BASILI TUT",
-                  style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: const Color(0xFF1A1A24),
+                      ),
                 ),
               ],
             ),
