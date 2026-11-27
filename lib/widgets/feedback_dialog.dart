@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 const String kDeveloperEmail = 'zeynepagda07@gmail.com';
@@ -13,6 +14,7 @@ class FeedbackDialog extends StatefulWidget {
 class _FeedbackDialogState extends State<FeedbackDialog> {
   final _controller = TextEditingController();
   String _category = 'Öneri';
+  String? _errorText;
 
   @override
   void dispose() {
@@ -22,26 +24,40 @@ class _FeedbackDialogState extends State<FeedbackDialog> {
 
   Future<void> _sendFeedback() async {
     final message = _controller.text.trim();
-    if (message.isEmpty) return;
+    if (message.isEmpty) {
+      setState(() => _errorText = 'Lütfen bir mesaj yazın.');
+      return;
+    }
 
     final uri = Uri(
       scheme: 'mailto',
       path: kDeveloperEmail,
       query: _encodeQueryParameters({
-        'subject': 'Casus Oyunu - $_category',
+        'subject': 'Casus Kim? - $_category',
         'body': message,
       }),
     );
 
-    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    bool launched = false;
+    try {
+      launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      launched = false;
+    }
+
     if (!mounted) return;
 
     if (launched) {
       Navigator.of(context).pop();
     } else {
+      await Clipboard.setData(const ClipboardData(text: kDeveloperEmail));
+      if (!mounted) return;
+      Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Cihazda e-posta uygulaması bulunamadı.'),
+          content: const Text(
+            'Mail uygulaması açılamadı. E-posta adresi panoya kopyalandı: $kDeveloperEmail',
+          ),
           backgroundColor: Theme.of(context).colorScheme.secondary,
         ),
       );
@@ -81,8 +97,12 @@ class _FeedbackDialogState extends State<FeedbackDialog> {
             controller: _controller,
             maxLines: 4,
             style: theme.textTheme.bodyLarge,
+            onChanged: (_) {
+              if (_errorText != null) setState(() => _errorText = null);
+            },
             decoration: InputDecoration(
               hintText: 'Görüşünü veya bulduğun hatayı yaz...',
+              errorText: _errorText,
               filled: true,
               fillColor: theme.scaffoldBackgroundColor,
               border: OutlineInputBorder(

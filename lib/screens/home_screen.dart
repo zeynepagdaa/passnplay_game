@@ -19,7 +19,7 @@ class HomeScreen extends StatelessWidget {
     return Scaffold(
       drawer: const RulesDrawer(),
       appBar: AppBar(
-        title: const Text('Casus Oyunu'),
+        title: const Text('Casus Kim?'),
         actions: [
           IconButton(
             tooltip: 'Geri Bildirim',

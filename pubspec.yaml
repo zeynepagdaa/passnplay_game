@@ -1,7 +1,7 @@
 name: casus_oyunu
-description: "Tek cihazdan paslaşarak oynanan (Pass & Play) sosyal casus/parti oyunu."
+description: "Tek cihazdan paslaşarak oynanan (Pass & Play) sosyal rol yapma/parti oyunu."
 publish_to: "none"
-version: 0.1.0
+version: 1.0.0+2
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

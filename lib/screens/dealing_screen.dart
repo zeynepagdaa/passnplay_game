@@ -14,18 +14,44 @@ class DealingScreen extends StatefulWidget {
 }
 
 class _DealingScreenState extends State<DealingScreen> {
-  bool _isCardVisible = false;
+  bool _isCardRevealed = false;
   String? _lastPlayerId;
+
+  void _skipCard(BuildContext context, GameProvider provider) {
+    final theme = Theme.of(context);
+    try {
+      provider.rerollCurrentRoundWords();
+      setState(() {
+        _isCardRevealed = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Kart atlandı, yeni kelimeler dağıtıldı.'),
+          backgroundColor: theme.colorScheme.primary,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (_) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Seçili paketlerde yeni kelime kalmadı.'),
+          backgroundColor: theme.colorScheme.secondary,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GameProvider>();
     final round = provider.currentRound!;
     final playerId = provider.engine!.getPlayerAwaitingCardView();
+    final theme = Theme.of(context);
 
     if (_lastPlayerId != playerId) {
       _lastPlayerId = playerId;
-      _isCardVisible = false;
+      _isCardRevealed = false;
     }
 
     final player = provider.players.firstWhere((p) => p.id == playerId);
@@ -43,17 +69,45 @@ class _DealingScreenState extends State<DealingScreen> {
           child: Column(
             children: [
               const Spacer(),
-              !_isCardVisible
+              !_isCardRevealed
                   ? _buildHandoffView(context, player.name)
                   : GameCard(
                       playerName: player.name,
                       word: assignment.word,
                       onConfirm: () {
                         provider.confirmCardViewed(playerId);
-                        setState(() => _isCardVisible = false);
+                        setState(() => _isCardRevealed = false);
                       },
                     ),
               const Spacer(),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: theme.colorScheme.surface,
+                    side: BorderSide(
+                      color: theme.colorScheme.tertiary.withValues(alpha: 0.6),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  icon: Icon(
+                    Icons.skip_next_rounded,
+                    color: theme.colorScheme.tertiary,
+                    size: 24,
+                  ),
+                  label: Text(
+                    'KARTI ATLA',
+                    style: GoogleFonts.bungee(
+                      color: theme.colorScheme.tertiary,
+                      fontSize: 14,
+                    ),
+                  ),
+                  onPressed: () => _skipCard(context, provider),
+                ),
+              ),
             ],
           ),
         ),
@@ -140,7 +194,7 @@ class _DealingScreenState extends State<DealingScreen> {
                 ),
                 elevation: 0,
               ),
-              onPressed: () => setState(() => _isCardVisible = true),
+              onPressed: () => setState(() => _isCardRevealed = true),
               child: Text(
                 'BEN $playerName, HAZIRIM',
                 style: GoogleFonts.bungee(fontSize: 15),

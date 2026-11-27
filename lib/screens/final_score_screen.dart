@@ -2,45 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../state/game_provider.dart';
-import 'home_screen.dart';
+import 'setup_screen.dart';
 
 class FinalScoreScreen extends StatelessWidget {
   const FinalScoreScreen({super.key});
-
-  Future<void> _showSaveGroupDialog(BuildContext context, GameProvider provider) async {
-    final controller = TextEditingController();
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Theme.of(ctx).colorScheme.surface,
-        title: const Text('Grubu Kaydet'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Örn: Yurt Tayfası'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('İptal')),
-          ElevatedButton(
-            onPressed: () {
-              final err = provider.saveCurrentGroup(controller.text);
-              if (err == null) Navigator.pop(ctx, true);
-            },
-            child: const Text('Kaydet'),
-          ),
-        ],
-      ),
-    );
-
-    if (saved == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Grup kaydedildi! Ana ekrandan tekrar oynayabilirsiniz.'),
-          backgroundColor: Theme.of(context).colorScheme.primary,
-        ),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -108,20 +73,6 @@ class FinalScoreScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
 
-              // Grubu Kaydet Butonu
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: theme.colorScheme.surface,
-                  side: BorderSide(color: theme.colorScheme.primary),
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-                icon: Icon(Icons.bookmark_add_outlined, color: theme.colorScheme.primary),
-                label: const Text('BU GRUBU KAYDET', style: TextStyle(color: Colors.white)),
-                onPressed: () => _showSaveGroupDialog(context, provider),
-              ),
-              const SizedBox(height: 12),
-
               // Ana Ekrana Dön Butonu
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -132,7 +83,7 @@ class FinalScoreScreen extends StatelessWidget {
                 onPressed: () {
                   provider.resetGame();
                   Navigator.of(context).pushAndRemoveUntil(
-                    MaterialPageRoute(builder: (_) => const HomeScreen()),
+                    MaterialPageRoute(builder: (_) => const SetupScreen()),
                     (route) => false,
                   );
                 },

@@ -28,7 +28,7 @@ class PassNPlayApp extends StatelessWidget {
     const accentYellow = Color(0xFFFFD600);
 
     return MaterialApp(
-      title: 'Casus Oyunu',
+      title: 'Casus Kim?',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

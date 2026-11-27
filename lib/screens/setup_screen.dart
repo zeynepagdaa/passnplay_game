@@ -30,32 +30,209 @@ class _SetupScreenState extends State<SetupScreen> {
     if (error == null) _nameController.clear();
   }
 
+  Future<void> _showSaveGroupDialog(BuildContext context, GameProvider provider) async {
+    if (provider.players.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Grubu kaydetmek için en az 3 oyuncu eklemelisiniz.'),
+          backgroundColor: Theme.of(context).colorScheme.secondary,
+        ),
+      );
+      return;
+    }
+
+    final controller = TextEditingController();
+    String? dialogError;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: Theme.of(ctx).colorScheme.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text(
+            'Grubu Kaydet',
+            style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                  color: Theme.of(ctx).colorScheme.tertiary,
+                ),
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: Theme.of(ctx).textTheme.bodyLarge,
+            decoration: InputDecoration(
+              hintText: 'Örn: Yurt Tayfası',
+              errorText: dialogError,
+              filled: true,
+              fillColor: Theme.of(ctx).scaffoldBackgroundColor,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('İptal', style: TextStyle(color: Colors.white60)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(ctx).colorScheme.tertiary,
+                foregroundColor: const Color(0xFF1A1A24),
+              ),
+              onPressed: () {
+                final err = provider.saveCurrentGroup(controller.text);
+                if (err != null) {
+                  setDialogState(() => dialogError = err);
+                } else {
+                  Navigator.pop(ctx, true);
+                }
+              },
+              child: const Text('Kaydet'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Grup kaydedildi!'),
+          backgroundColor: Theme.of(context).colorScheme.primary,
+        ),
+      );
+    }
+  }
+
+  void _showSavedGroupsSheet(BuildContext context, GameProvider provider) {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: theme.colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return Consumer<GameProvider>(
+          builder: (ctx, p, _) {
+            final groups = p.savedGroups;
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Kayıtlı Gruplar',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (groups.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Text(
+                          'Henüz kayıtlı grup yok.\nOyuncuları ekleyip sağ üstteki kaydet simgesine basabilirsin.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white54),
+                        ),
+                      )
+                    else
+                      Flexible(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: groups.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          itemBuilder: (ctx, index) {
+                            final group = groups[index];
+                            return Container(
+                              decoration: BoxDecoration(
+                                color: theme.scaffoldBackgroundColor,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: ListTile(
+                                title: Text(group.name, style: theme.textTheme.titleLarge),
+                                subtitle: Text(
+                                  '${group.playerNames.length} Oyuncu: ${group.playerNames.join(', ')}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                                trailing: IconButton(
+                                  icon: Icon(
+                                    Icons.delete_outline,
+                                    color: theme.colorScheme.secondary,
+                                  ),
+                                  onPressed: () => p.deleteSavedGroup(group.id),
+                                ),
+                                onTap: () {
+                                  p.loadSavedGroup(group);
+                                  Navigator.pop(ctx);
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GameProvider>();
     final playerCount = provider.players.length;
     final hasEnoughPlayers = playerCount >= 3;
+    final theme = Theme.of(context);
 
     return Scaffold(
       drawer: const RulesDrawer(),
       appBar: AppBar(
         title: Text(
-          'Casus Oyunu',
-          style: Theme.of(context).textTheme.headlineMedium,
+          'Casus Kim?',
+          style: theme.textTheme.headlineMedium,
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         actions: [
-          Builder(
-            builder: (context) => IconButton(
-              icon: Icon(
-                Icons.help_outline,
-                color: Theme.of(context).colorScheme.primary,
-                size: 28,
-              ),
-              onPressed: () => Scaffold.of(context).openDrawer(),
+          IconButton(
+            tooltip: 'Grubu Kaydet',
+            icon: Icon(
+              Icons.bookmark_add_outlined,
+              color: hasEnoughPlayers ? theme.colorScheme.tertiary : Colors.white38,
+              size: 26,
             ),
+            onPressed: () => _showSaveGroupDialog(context, provider),
           ),
+          IconButton(
+            tooltip: 'Kayıtlı Gruplar',
+            icon: Badge(
+              isLabelVisible: provider.savedGroups.isNotEmpty,
+              backgroundColor: theme.colorScheme.secondary,
+              label: Text(
+                '${provider.savedGroups.length}',
+                style: const TextStyle(color: Colors.white, fontSize: 11),
+              ),
+              child: Icon(
+                Icons.groups_rounded,
+                color: theme.colorScheme.primary,
+                size: 26,
+              ),
+            ),
+            onPressed: () => _showSavedGroupsSheet(context, provider),
+          ),
+          const SizedBox(width: 4),
         ],
       ),
       body: SafeArea(
@@ -64,26 +241,23 @@ class _SetupScreenState extends State<SetupScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Üst Başlık & Rozet Alanı
+              // Üst Başlık & Oyuncu Sayısı Rozeti
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Oyun Kurulumu',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
+                  Text('Oyun Kurulumu', style: theme.textTheme.headlineMedium),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
+                      color: theme.colorScheme.primary.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Text(
                       '$playerCount Oyuncu',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.primary,
+                      ),
                     ),
                   ),
                 ],
@@ -94,7 +268,7 @@ class _SetupScreenState extends State<SetupScreen> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
+                  color: theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Row(
@@ -102,10 +276,10 @@ class _SetupScreenState extends State<SetupScreen> {
                     Expanded(
                       child: TextField(
                         controller: _nameController,
-                        style: Theme.of(context).textTheme.bodyLarge,
+                        style: theme.textTheme.bodyLarge,
                         decoration: InputDecoration(
                           hintText: 'Oyuncu adı yazın...',
-                          hintStyle: Theme.of(context).textTheme.bodyMedium,
+                          hintStyle: theme.textTheme.bodyMedium,
                           errorText: _error,
                           border: InputBorder.none,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -115,26 +289,24 @@ class _SetupScreenState extends State<SetupScreen> {
                     ),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Theme.of(context).colorScheme.primary,
+                        backgroundColor: theme.colorScheme.primary,
                         foregroundColor: const Color(0xFF1A1A24),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                         elevation: 0,
                       ),
                       onPressed: () => _addPlayer(provider),
                       child: Text(
                         'Ekle',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              color: const Color(0xFF1A1A24),
-                            ),
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: const Color(0xFF1A1A24),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
               // Oyuncu Listesi
               Expanded(
@@ -143,10 +315,10 @@ class _SetupScreenState extends State<SetupScreen> {
                         child: Text(
                           'Henüz oyuncu eklenmedi.\nBaşlamak için isim yazıp ekleyin.',
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                color: Colors.white54,
-                                height: 1.5,
-                              ),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: Colors.white54,
+                            height: 1.5,
+                          ),
                         ),
                       )
                     : ListView.separated(
@@ -156,28 +328,25 @@ class _SetupScreenState extends State<SetupScreen> {
                           final player = provider.players[index];
                           return Container(
                             decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.surface,
+                              color: theme.colorScheme.surface,
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: ListTile(
                               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
                               leading: CircleAvatar(
-                                backgroundColor: Theme.of(context).colorScheme.secondary,
+                                backgroundColor: theme.colorScheme.tertiary,
                                 child: Text(
                                   '${index + 1}',
-                                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                        color: Colors.white,
-                                      ),
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    color: const Color(0xFF1A1A24),
+                                  ),
                                 ),
                               ),
-                              title: Text(
-                                player.name,
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
+                              title: Text(player.name, style: theme.textTheme.titleLarge),
                               trailing: IconButton(
                                 icon: Icon(
                                   Icons.close_rounded,
-                                  color: Theme.of(context).colorScheme.secondary,
+                                  color: theme.colorScheme.secondary,
                                 ),
                                 onPressed: () => provider.removePlayer(player.id),
                               ),
@@ -187,92 +356,76 @@ class _SetupScreenState extends State<SetupScreen> {
                       ),
               ),
 
-              // Oyuncu Sayısı ve Casus Sınırı Bilgisi
-              Container(
-                margin: const EdgeInsets.symmetric(vertical: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: hasEnoughPlayers
-                      ? Theme.of(context).colorScheme.surface
-                      : Theme.of(context).colorScheme.secondary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      hasEnoughPlayers ? Icons.info_outline : Icons.warning_amber_rounded,
-                      size: 20,
-                      color: hasEnoughPlayers
-                          ? Theme.of(context).colorScheme.tertiary
-                          : Theme.of(context).colorScheme.secondary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                             ' Oyun için en az 3 oyuncu gerekir.',
-                      
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: hasEnoughPlayers
-                                  ? Colors.white70
-                                  : Theme.of(context).colorScheme.secondary,
-                            ),
+              if (!hasEnoughPlayers)
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.secondary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 20,
+                        color: theme.colorScheme.secondary,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Oyun için en az 3 oyuncu gerekir.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.secondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+
+              const SizedBox(height: 8),
 
               // Kelime Paketleri Butonu
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  backgroundColor: theme.colorScheme.surface,
                   side: BorderSide(
-                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5),
+                    color: theme.colorScheme.primary.withValues(alpha: 0.5),
                   ),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 icon: Icon(
                   Icons.library_books_rounded,
-                  color: Theme.of(context).colorScheme.primary,
+                  color: theme.colorScheme.primary,
                   size: 24,
                 ),
                 label: Text(
                   'Kelime Paketleri (${provider.selectedPackIds.length} seçili)',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                  style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const WordPackManagerScreen()),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-              // Casus Modu Seçimi (SegmentedButton)
+              // Casus Modu Seçimi
               SegmentedButton<SpyMode>(
                 segments: [
                   ButtonSegment(
                     value: SpyMode.blackOnly,
-                    label: Text(
-                      'Siyah',
-                      style: Theme.of(context).textTheme.bodyLarge,
-                    ),
+                    label: Text('Siyah', style: theme.textTheme.bodyLarge),
                   ),
                   ButtonSegment(
                     value: SpyMode.whiteOnly,
-                    label: Text(
-                      'Beyaz',
-                      style: Theme.of(context).textTheme.bodyLarge,
-                    ),
+                    label: Text('Beyaz', style: theme.textTheme.bodyLarge),
                   ),
                   ButtonSegment(
                     value: SpyMode.mixed,
-                    label: Text(
-                      'Karışık',
-                      style: Theme.of(context).textTheme.bodyLarge,
-                    ),
+                    label: Text('Karışık', style: theme.textTheme.bodyLarge),
                   ),
                 ],
                 selected: {provider.selectedSpyMode},
@@ -280,32 +433,28 @@ class _SetupScreenState extends State<SetupScreen> {
                   provider.setSpyMode(newSelection.first);
                 },
                 style: ButtonStyle(
-                  backgroundColor: WidgetStateProperty.resolveWith<Color>(
-                    (Set<WidgetState> states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return Theme.of(context).colorScheme.secondary;
-                      }
-                      return Theme.of(context).colorScheme.surface;
-                    },
-                  ),
-                  foregroundColor: WidgetStateProperty.resolveWith<Color>(
-                    (Set<WidgetState> states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return Colors.white;
-                      }
-                      return Colors.white70;
-                    },
-                  ),
+                  backgroundColor: WidgetStateProperty.resolveWith<Color>((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return theme.colorScheme.secondary;
+                    }
+                    return theme.colorScheme.surface;
+                  }),
+                  foregroundColor: WidgetStateProperty.resolveWith<Color>((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return Colors.white;
+                    }
+                    return Colors.white70;
+                  }),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
               // Oyunu Başlat Butonu
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: hasEnoughPlayers
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.surface,
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.surface,
                   foregroundColor: const Color(0xFF1A1A24),
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -319,11 +468,9 @@ class _SetupScreenState extends State<SetupScreen> {
                             SnackBar(
                               content: Text(
                                 error,
-                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                      color: Colors.white,
-                                    ),
+                                style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white),
                               ),
-                              backgroundColor: Theme.of(context).colorScheme.secondary,
+                              backgroundColor: theme.colorScheme.secondary,
                             ),
                           );
                           return;
@@ -335,9 +482,9 @@ class _SetupScreenState extends State<SetupScreen> {
                     : null,
                 child: Text(
                   'OYUNU BAŞLAT',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: hasEnoughPlayers ? const Color(0xFF1A1A24) : Colors.white38,
-                      ),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: hasEnoughPlayers ? const Color(0xFF1A1A24) : Colors.white38,
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
