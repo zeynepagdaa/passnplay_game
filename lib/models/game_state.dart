@@ -1,7 +1,7 @@
-
-
 import 'card_assignment.dart';
 import 'word_pack.dart';
+
+enum SpyMode { blackOnly, whiteOnly, mixed }
 
 enum RoundPhase { dealing, discussion, voting, reveal, whiteGuess, result }
 
@@ -39,6 +39,7 @@ class RoundState {
   final List<String> eliminatedPlayerIds; // tur boyunca elenen TÜM oyuncular (kronolojik)
   RoundWinner? winner;
   WhiteCardGuess? whiteCardGuess;
+  bool isDiscussionRoundComplete; // ilk konuşma turu tamamlandı mı (ek tur döngüsü için)
 
   RoundState({
     required this.roundNumber,
@@ -54,6 +55,7 @@ class RoundState {
     List<String>? eliminatedPlayerIds,
     this.winner,
     this.whiteCardGuess,
+    this.isDiscussionRoundComplete = false,
   })  : votes = votes ?? {},
         eliminatedPlayerIds = eliminatedPlayerIds ?? [];
 }
@@ -62,12 +64,14 @@ class GameSettings {
   final int playerCount;
   final double maxSpyRatio; // varsayılan 0.30
   final bool allowMixedMode;
+  final SpyMode spyMode; // varsayılan SpyMode.blackOnly
   final List<String> selectedPackIds; // dahili + kullanıcı paketlerinden seçilenler
 
   const GameSettings({
     required this.playerCount,
     this.maxSpyRatio = 0.3,
     this.allowMixedMode = true,
+    this.spyMode = SpyMode.blackOnly,
     required this.selectedPackIds,
   });
 }

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/game_state.dart';
 import '../state/game_provider.dart';
-import '../engine/spy_distribution.dart';
-import 'word_pack_manager_screen.dart';
-import 'game_flow_screen.dart';
 import '../widgets/rules_drawer.dart';
+import 'game_flow_screen.dart';
+import 'word_pack_manager_screen.dart';
 
 class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key});
@@ -33,7 +33,6 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GameProvider>();
-    final maxSpies = provider.maxSpyCountForCurrentPlayers();
     final playerCount = provider.players.length;
     final hasEnoughPlayers = playerCount >= 3;
 
@@ -51,7 +50,7 @@ class _SetupScreenState extends State<SetupScreen> {
             builder: (context) => IconButton(
               icon: Icon(
                 Icons.help_outline,
-                color: Theme.of(context).colorScheme.primary, // #00E5FF
+                color: Theme.of(context).colorScheme.primary,
                 size: 28,
               ),
               onPressed: () => Scaffold.of(context).openDrawer(),
@@ -178,7 +177,7 @@ class _SetupScreenState extends State<SetupScreen> {
                               trailing: IconButton(
                                 icon: Icon(
                                   Icons.close_rounded,
-                                  color: Theme.of(context).colorScheme.secondary, // Kırmızı çarpı
+                                  color: Theme.of(context).colorScheme.secondary,
                                 ),
                                 onPressed: () => provider.removePlayer(player.id),
                               ),
@@ -188,7 +187,7 @@ class _SetupScreenState extends State<SetupScreen> {
                       ),
               ),
 
-              // Kural Bilgilendirme Kartı (%30 kuralı)
+              // Oyuncu Sayısı ve Casus Sınırı Bilgisi
               Container(
                 margin: const EdgeInsets.symmetric(vertical: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -210,9 +209,8 @@ class _SetupScreenState extends State<SetupScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        hasEnoughPlayers
-                            ? '$playerCount oyuncu • Bu turda en fazla $maxSpies casus olabilir (%30 kuralı)'
-                            : 'Oyun için en az 3 oyuncu gerekir.',
+                             ' Oyun için en az 3 oyuncu gerekir.',
+                      
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               fontWeight: FontWeight.w600,
                               color: hasEnoughPlayers
@@ -230,7 +228,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 style: OutlinedButton.styleFrom(
                   backgroundColor: Theme.of(context).colorScheme.surface,
                   side: BorderSide(
-                    color: Theme.of(context).colorScheme.primary..withValues(alpha: 0.5)
+                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5),
                   ),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   padding: const EdgeInsets.symmetric(vertical: 14),
@@ -252,59 +250,50 @@ class _SetupScreenState extends State<SetupScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Casus Modu Seçimi Başlığı
-              Text(
-                "Casus Modu",
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-              ),
-              const SizedBox(height: 8),
-
               // Casus Modu Seçimi (SegmentedButton)
-              SegmentedButton<SpyModePreference>(
+              SegmentedButton<SpyMode>(
                 segments: [
                   ButtonSegment(
-                    value: SpyModePreference.blackOnly,
+                    value: SpyMode.blackOnly,
                     label: Text(
                       'Siyah',
                       style: Theme.of(context).textTheme.bodyLarge,
                     ),
                   ),
                   ButtonSegment(
-                    value: SpyModePreference.whiteOnly,
+                    value: SpyMode.whiteOnly,
                     label: Text(
                       'Beyaz',
                       style: Theme.of(context).textTheme.bodyLarge,
                     ),
                   ),
                   ButtonSegment(
-                    value: SpyModePreference.random,
+                    value: SpyMode.mixed,
                     label: Text(
-                      'Karma',
+                      'Karışık',
                       style: Theme.of(context).textTheme.bodyLarge,
                     ),
                   ),
                 ],
                 selected: {provider.selectedSpyMode},
-                onSelectionChanged: (Set<SpyModePreference> newSelection) {
+                onSelectionChanged: (Set<SpyMode> newSelection) {
                   provider.setSpyMode(newSelection.first);
                 },
                 style: ButtonStyle(
                   backgroundColor: WidgetStateProperty.resolveWith<Color>(
                     (Set<WidgetState> states) {
                       if (states.contains(WidgetState.selected)) {
-                        return Theme.of(context).colorScheme.secondary; // Aktif Buton
+                        return Theme.of(context).colorScheme.secondary;
                       }
-                      return Theme.of(context).colorScheme.surface; // Pasif Buton
+                      return Theme.of(context).colorScheme.surface;
                     },
                   ),
                   foregroundColor: WidgetStateProperty.resolveWith<Color>(
                     (Set<WidgetState> states) {
                       if (states.contains(WidgetState.selected)) {
-                        return Colors.white; // Aktif Buton Yazı
+                        return Colors.white;
                       }
-                      return Colors.white70; // Pasif Buton Yazı
+                      return Colors.white70;
                     },
                   ),
                 ),

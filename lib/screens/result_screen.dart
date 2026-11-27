@@ -1,40 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import '../state/game_provider.dart';
 import '../models/player.dart';
+import '../state/game_provider.dart';
+import 'home_screen.dart';
 
 class ResultScreen extends StatelessWidget {
   const ResultScreen({super.key});
 
   void _showAddPlayerDialog(BuildContext context, GameProvider provider) {
     final controller = TextEditingController();
+    final theme = Theme.of(context);
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF232332),
+        backgroundColor: theme.colorScheme.surface,
         shape: RoundedRectangleBorder(
-          side: BorderSide(color: Theme.of(context).colorScheme.primary, width: 1.5),
+          side: BorderSide(color: theme.colorScheme.primary, width: 1.5),
           borderRadius: BorderRadius.circular(20),
         ),
         title: Text(
           'YENİ OYUNCU',
-          style: GoogleFonts.bungee(
-            color: Theme.of(context).colorScheme.primary,
-            fontSize: 16,
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: theme.colorScheme.primary,
           ),
           textAlign: TextAlign.center,
         ),
         content: TextField(
           controller: controller,
           autofocus: true,
-          style: const TextStyle(color: Colors.white),
+          style: theme.textTheme.bodyLarge,
           decoration: InputDecoration(
             hintText: 'Oyuncu Adı',
-            hintStyle: const TextStyle(color: Colors.white30),
+            hintStyle: theme.textTheme.bodyMedium?.copyWith(color: Colors.white38),
             filled: true,
-            fillColor: Colors.black26,
+            fillColor: theme.scaffoldBackgroundColor,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide.none,
@@ -48,8 +49,8 @@ class ResultScreen extends StatelessWidget {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Colors.black,
+              backgroundColor: theme.colorScheme.primary,
+              foregroundColor: const Color(0xFF1A1A24),
             ),
             onPressed: () {
               if (controller.text.trim().isNotEmpty) {
@@ -57,31 +58,39 @@ class ResultScreen extends StatelessWidget {
                 Navigator.pop(ctx);
               }
             },
-            child: const Text('EKLE', style: TextStyle(fontWeight: FontWeight.bold)),
+            child: const Text('EKLE'),
           ),
         ],
       ),
     );
   }
 
-  void _showRemovePlayerConfirmation(BuildContext context, GameProvider provider, Player player) {
+  void _showRemovePlayerConfirmation(
+    BuildContext context,
+    GameProvider provider,
+    Player player,
+  ) {
+    final theme = Theme.of(context);
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF232332),
+        backgroundColor: theme.colorScheme.surface,
         shape: RoundedRectangleBorder(
-          side: const BorderSide(color: Colors.redAccent, width: 2),
+          side: BorderSide(color: theme.colorScheme.secondary, width: 2),
           borderRadius: BorderRadius.circular(20),
         ),
         title: Text(
           'OYUNCUYU ÇIKAR?',
-          style: GoogleFonts.bungee(color: Colors.redAccent, fontSize: 16),
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: theme.colorScheme.secondary,
+          ),
           textAlign: TextAlign.center,
         ),
         content: Text(
-          '${player.name} oyundan çıkarılsın mı?\n(Mevcut skoru sıfırlanacaktır)',
+          '${player.name} oyundan çıkarılsın mı?\n(Mevcut skoru silinecektir)',
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white70, fontSize: 14),
+          style: theme.textTheme.bodyMedium,
         ),
         actionsAlignment: MainAxisAlignment.spaceEvenly,
         actions: [
@@ -90,22 +99,25 @@ class ResultScreen extends StatelessWidget {
             child: const Text('VAZGEÇ', style: TextStyle(color: Colors.white54)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: theme.colorScheme.secondary,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () {
               try {
                 provider.removePlayerMidGame(player.id);
                 Navigator.pop(ctx);
-              } catch (e) {
+              } catch (_) {
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Oyunda en az 3 kişi kalmalıdır!'),
-                    backgroundColor: Colors.red,
+                  SnackBar(
+                    content: const Text('Oyunda en az 3 kişi kalmalıdır!'),
+                    backgroundColor: theme.colorScheme.secondary,
                   ),
                 );
               }
             },
-            child: const Text('ÇIKAR', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: const Text('ÇIKAR'),
           ),
         ],
       ),
@@ -115,12 +127,19 @@ class ResultScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GameProvider>();
-    final players = provider.players;
+    final rankedPlayers = provider.playersByScoreDesc();
+    final theme = Theme.of(context);
+
+    final currentRoundNum = provider.currentRound?.roundNumber ?? 1;
+    final nextRoundNum = currentRoundNum + 1;
+    final nextButtonLabel = nextRoundNum <= roundsPerBlock
+        ? 'SONRAKİ TUR ($nextRoundNum/$roundsPerBlock)'
+        : '$nextRoundNum. TURU BAŞLAT';
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1A1A24),
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text('TUR SONUCU', style: GoogleFonts.bungee()),
+        title: Text('TUR SONUCU', style: theme.textTheme.headlineMedium),
         centerTitle: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -129,28 +148,32 @@ class ResultScreen extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 'SKOR TABLOSU',
-                style: GoogleFonts.bungee(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontSize: 20,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: theme.colorScheme.primary,
                 ),
               ),
-              const SizedBox(height: 6),
-              const Text(
+              const SizedBox(height: 4),
+              Text(
                 'Oyuncuyu çıkarmak için adına dokunun',
-                style: TextStyle(color: Colors.white38, fontSize: 12),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: Colors.white38,
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(height: 16),
 
-              // Oyuncu Listesi
+              // Skor Tablosu ve Oyuncu Ekleme Listesi
               Expanded(
                 child: ListView.builder(
-                  itemCount: players.length + 1, // +1 "Oyuncu Ekle" butonu için
+                  itemCount: rankedPlayers.length + 1,
                   itemBuilder: (context, index) {
-                    if (index == players.length) {
-                      // En alttaki "+ OYUNCU EKLE" Butonu
+                    if (index == rankedPlayers.length) {
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: InkWell(
@@ -159,24 +182,27 @@ class ResultScreen extends StatelessWidget {
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                              color: theme.colorScheme.primary.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
+                                color: theme.colorScheme.primary.withValues(alpha: 0.4),
                                 width: 1.5,
                               ),
                             ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.person_add_alt_1_rounded,
-                                    color: Theme.of(context).colorScheme.primary, size: 22),
+                                Icon(
+                                  Icons.person_add_alt_1_rounded,
+                                  color: theme.colorScheme.primary,
+                                  size: 22,
+                                ),
                                 const SizedBox(width: 8),
                                 Text(
                                   'OYUNCU EKLE',
-                                  style: GoogleFonts.bungee(
-                                    color: Theme.of(context).colorScheme.primary,
-                                    fontSize: 14,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                    fontSize: 16,
                                   ),
                                 ),
                               ],
@@ -186,28 +212,44 @@ class ResultScreen extends StatelessWidget {
                       );
                     }
 
-                    final player = players[index];
+                    final player = rankedPlayers[index];
+                    final isLeader = index == 0 && player.score > 0;
+
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(16),
-                        onTap: () => _showRemovePlayerConfirmation(context, provider, player),
+                        onTap: () => _showRemovePlayerConfirmation(
+                          context,
+                          provider,
+                          player,
+                        ),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                           decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.surface,
+                            color: theme.colorScheme.surface,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.white12),
+                            border: Border.all(
+                              color: isLeader
+                                  ? theme.colorScheme.tertiary.withValues(alpha: 0.6)
+                                  : Colors.white12,
+                            ),
                           ),
                           child: Row(
                             children: [
                               CircleAvatar(
                                 radius: 16,
-                                backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
+                                backgroundColor: isLeader
+                                    ? theme.colorScheme.tertiary
+                                    : theme.colorScheme.primary.withValues(alpha: 0.2),
                                 child: Text(
-                                  player.name.isNotEmpty ? player.name[0].toUpperCase() : '?',
+                                  player.name.isNotEmpty
+                                      ? player.name[0].toUpperCase()
+                                      : '?',
                                   style: TextStyle(
-                                    color: Theme.of(context).colorScheme.primary,
+                                    color: isLeader
+                                        ? const Color(0xFF1A1A24)
+                                        : theme.colorScheme.primary,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -216,18 +258,24 @@ class ResultScreen extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   player.name,
-                                  style: GoogleFonts.bungee(color: Colors.white, fontSize: 14),
+                                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 17),
                                 ),
                               ),
                               Text(
                                 '${player.score} P',
-                                style: GoogleFonts.bungee(
-                                  color: Theme.of(context).colorScheme.secondary,
-                                  fontSize: 14,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  color: isLeader
+                                      ? theme.colorScheme.tertiary
+                                      : theme.colorScheme.secondary,
+                                  fontSize: 17,
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              const Icon(Icons.remove_circle_outline_rounded, color: Colors.white24, size: 18),
+                              const Icon(
+                                Icons.remove_circle_outline_rounded,
+                                color: Colors.white24,
+                                size: 18,
+                              ),
                             ],
                           ),
                         ),
@@ -238,13 +286,74 @@ class ResultScreen extends StatelessWidget {
               ),
 
               const SizedBox(height: 12),
-              // Sonraki Tur Butonu
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
+
+              // Alt Aksiyon Butonları (10. Tur Kontrol Noktası veya Normal Sonraki Tur)
+              if (provider.isTenRoundCheckpoint) ...[
+                Text(
+                  '$currentRoundNum Tur Tamamlandı!',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: theme.colorScheme.tertiary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: theme.colorScheme.secondary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 18),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
+                        onPressed: () {
+                          provider.recordRoundStats();
+                          provider.recordFinalGameStats();
+                          provider.resetGame();
+                          Navigator.of(context).pushAndRemoveUntil(
+                            MaterialPageRoute(builder: (_) => const HomeScreen()),
+                            (route) => false,
+                          );
+                        },
+                        child: const Text('OYUNU BİTİR'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: theme.colorScheme.primary,
+                          foregroundColor: const Color(0xFF1A1A24),
+                          padding: const EdgeInsets.symmetric(vertical: 18),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
+                        onPressed: () {
+                          provider.recordRoundStats();
+                          final err = provider.continueNextRound();
+                          if (err != null && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(err),
+                                backgroundColor: theme.colorScheme.secondary,
+                              ),
+                            );
+                          }
+                        },
+                        child: const Text('DEVAM ET'),
+                      ),
+                    ),
+                  ],
+                ),
+              ] else
+                ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    foregroundColor: Colors.black,
+                    backgroundColor: theme.colorScheme.primary,
+                    foregroundColor: const Color(0xFF1A1A24),
                     padding: const EdgeInsets.symmetric(vertical: 18),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
@@ -252,14 +361,21 @@ class ResultScreen extends StatelessWidget {
                     elevation: 0,
                   ),
                   onPressed: () {
-                    provider.startNewRound();
+                    provider.recordRoundStats();
+                    final err = provider.continueNextRound();
+                    if (err != null && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(err),
+                          backgroundColor: theme.colorScheme.secondary,
+                        ),
+                      );
+                    }
                   },
-                  child: Text(
-                    'SONRAKİ TURU BAŞLAT',
-                    style: GoogleFonts.bungee(fontSize: 16),
-                  ),
+                  child: Text(nextButtonLabel),
                 ),
-              ),
+
+              const SizedBox(height: 8),
             ],
           ),
         ),

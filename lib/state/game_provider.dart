@@ -5,12 +5,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/player.dart';
 import '../models/word_pack.dart';
 import '../models/game_state.dart';
+import '../models/saved_groups.dart';
+import '../models/game_stats.dart';
 import '../engine/game_engine.dart';
 import '../engine/spy_distribution.dart';
 import '../engine/word_selection.dart';
 import '../engine/builtin_word_pack.dart';
 
 const String _customPacksPrefsKey = 'custom_word_packs_v1';
+const String _savedGroupsPrefsKey = 'saved_player_groups_v1';
+const String _gameStatsPrefsKey = 'game_stats_v1';
+const int roundsPerBlock = 10;
 
 class GameProvider extends ChangeNotifier {
   final List<Player> _players = [];
@@ -22,22 +27,41 @@ class GameProvider extends ChangeNotifier {
   GameSettings? _settings;
   SharedPreferences? _prefs;
 
-  // --- 1) Casus Modu Seçimi (Default: Siyah Kart) ---
-  SpyModePreference _selectedSpyMode = SpyModePreference.blackOnly;
-  SpyModePreference get selectedSpyMode => _selectedSpyMode;
+  final List<SavedGroup> _savedGroups = [];
+  GameStats _stats = GameStats();
+  bool _currentGameStatsRecorded = false;
 
-  void setSpyMode(SpyModePreference mode) {
+  List<SavedGroup> get savedGroups => List.unmodifiable(_savedGroups);
+  GameStats get stats => _stats;
+
+  bool get isTenRoundCheckpoint {
+    final round = currentRound;
+    if (round == null) return false;
+    return round.roundNumber % roundsPerBlock == 0;
+  }
+
+  /// Oyunda oynanan toplam tur sayısı
+  int get playedRoundsCount => _engine?.getState().rounds.length ?? 0;
+
+  // --- 1) Casus Modu Seçimi (Default: Siyah Kart) ---
+  SpyMode _selectedSpyMode = SpyMode.blackOnly;
+  SpyMode get selectedSpyMode => _selectedSpyMode;
+
+  void setSpyMode(SpyMode mode) {
     _selectedSpyMode = mode;
     notifyListeners();
   }
 
+  // --- 2) Tartışma Aşaması Ek Tur Durumu ---
   bool _isDiscussionRoundComplete = false;
   bool get isDiscussionRoundComplete => _isDiscussionRoundComplete;
-  
+
   GameProvider() {
     _builtinPack = buildBuiltinWordPack();
     _selectedPackIds.add(_builtinPack.id);
     _loadCustomPacksFromDisk();
+    _loadSavedGroupsFromDisk();
+    _loadStatsFromDisk();
   }
 
   // ---------------------------------------------------------------
@@ -59,6 +83,144 @@ class GameProvider extends ChangeNotifier {
   void removePlayer(String playerId) {
     _players.removeWhere((p) => p.id == playerId);
     notifyListeners();
+  }
+
+  void clearPlayers() {
+    _players.clear();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------
+  // Kayıtlı Grup Yönetimi
+  // ---------------------------------------------------------------
+  void loadSavedGroup(SavedGroup group) {
+    _players.clear();
+    for (final name in group.playerNames) {
+      _players.add(createPlayer(name));
+    }
+    notifyListeners();
+  }
+
+  String? saveCurrentGroup(String groupName) {
+    final trimmed = groupName.trim();
+    if (trimmed.isEmpty) return 'Grup adı boş olamaz.';
+    if (_players.length < minPlayers) {
+      return 'Grup kaydetmek için en az $minPlayers oyuncu gerekir.';
+    }
+
+    final group = SavedGroup(
+      id: 'group_${DateTime.now().millisecondsSinceEpoch}',
+      name: trimmed,
+      playerNames: _players.map((p) => p.name).toList(),
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    _savedGroups.insert(0, group);
+    _persistSavedGroups();
+    notifyListeners();
+    return null;
+  }
+
+  void deleteSavedGroup(String groupId) {
+    _savedGroups.removeWhere((g) => g.id == groupId);
+    _persistSavedGroups();
+    notifyListeners();
+  }
+
+  Future<void> _loadSavedGroupsFromDisk() async {
+    _prefs ??= await SharedPreferences.getInstance();
+    final raw = _prefs!.getString(_savedGroupsPrefsKey);
+    if (raw == null) return;
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      _savedGroups
+        ..clear()
+        ..addAll(decoded.map((e) => SavedGroup.fromJson(e as Map<String, dynamic>)));
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _persistSavedGroups() async {
+    _prefs ??= await SharedPreferences.getInstance();
+    await _prefs!.setString(
+      _savedGroupsPrefsKey,
+      jsonEncode(_savedGroups.map((g) => g.toJson()).toList()),
+    );
+  }
+
+  // ---------------------------------------------------------------
+  // İstatistik Yönetimi
+  // ---------------------------------------------------------------
+  void recordRoundStats() {
+    final round = currentRound;
+    if (round == null || round.winner == null) return;
+
+    _stats.totalRoundsPlayed++;
+    switch (round.winner!) {
+      case RoundWinner.innocents:
+        _stats.innocentWins++;
+        break;
+      case RoundWinner.spies:
+        _stats.spyWins++;
+        break;
+      case RoundWinner.whiteCardSolo:
+        _stats.whiteSoloWins++;
+        break;
+    }
+
+    for (final p in _players) {
+      final key = p.name.trim().toLowerCase();
+      final stat = _stats.playerStats.putIfAbsent(
+        key,
+        () => PlayerStat(name: p.name.trim()),
+      );
+      stat.roundsPlayed++;
+    }
+    _persistStats();
+  }
+
+  void recordFinalGameStats() {
+    if (_currentGameStatsRecorded || _players.isEmpty) return;
+    _currentGameStatsRecorded = true;
+
+    _stats.totalGamesPlayed++;
+    final sorted = playersByScoreDesc();
+    final topScore = sorted.first.score;
+
+    for (final p in _players) {
+      final key = p.name.trim().toLowerCase();
+      final stat = _stats.playerStats.putIfAbsent(
+        key,
+        () => PlayerStat(name: p.name.trim()),
+      );
+      stat.gamesPlayed++;
+      stat.totalScore += p.score;
+      if (topScore > 0 && p.score == topScore) {
+        stat.gameWins++;
+      }
+    }
+    _persistStats();
+    notifyListeners();
+  }
+
+  Future<void> resetStats() async {
+    _stats = GameStats();
+    await _persistStats();
+    notifyListeners();
+  }
+
+  Future<void> _loadStatsFromDisk() async {
+    _prefs ??= await SharedPreferences.getInstance();
+    final raw = _prefs!.getString(_gameStatsPrefsKey);
+    if (raw == null) return;
+    try {
+      _stats = GameStats.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _persistStats() async {
+    _prefs ??= await SharedPreferences.getInstance();
+    await _prefs!.setString(_gameStatsPrefsKey, jsonEncode(_stats.toJson()));
   }
 
   // ---------------------------------------------------------------
@@ -203,8 +365,11 @@ class GameProvider extends ChangeNotifier {
     _settings = GameSettings(
       playerCount: _players.length,
       selectedPackIds: _selectedPackIds.toList(),
+      spyMode: _selectedSpyMode,
     );
     _engine = GameEngine(_players, _settings!, _buildPool());
+    _isDiscussionRoundComplete = false;
+    _currentGameStatsRecorded = false;
     notifyListeners();
     return null;
   }
@@ -214,9 +379,23 @@ class GameProvider extends ChangeNotifier {
   }
 
   RoundState startNewRound() {
-    final round = _engine!.startNewRound(spyPreference: _selectedSpyMode);
+    _isDiscussionRoundComplete = false;
+    final round = _engine!.startNewRound(spyMode: _selectedSpyMode);
     notifyListeners();
     return round;
+  }
+
+  /// 10. turdan sonra devam ederken skorları ve kullanılmış kelimeleri sıfırlamadan yeni tur başlatır.
+  String? continueNextRound() {
+    if (_engine == null) return 'Aktif oyun bulunamadı.';
+    try {
+      _isDiscussionRoundComplete = false;
+      _engine!.startNewRound(spyMode: _selectedSpyMode);
+      notifyListeners();
+      return null;
+    } catch (_) {
+      return 'Seçili paketlerdeki tüm kelimeler tüketildi. Yeni kelime paketi ekleyip devam edebilirsiniz.';
+    }
   }
 
   void confirmCardViewed(String playerId) {
@@ -224,12 +403,11 @@ class GameProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sıralı konuşma modunda sırayı bir ilerletir (son oyuncudan sonra motor VOTING'e geçer).
+  /// Sıralı konuşma modunda sırayı ilerletir; son konuşmacı bitince butonları açar.
   void advanceDiscussionTurn() {
     final round = currentRound;
     if (round == null || _engine == null) return;
 
-    // Son konuşmacı da konuştuysa oylamaya geçiş butonlarını göster
     if (round.currentTurnIndex >= round.activeOrder.length - 1) {
       _isDiscussionRoundComplete = true;
       notifyListeners();
@@ -239,7 +417,7 @@ class GameProvider extends ChangeNotifier {
     }
   }
 
-  // 1 Tur Daha Konuş: Sırayı başa sarar ve butonları gizler
+  /// 1 Tur Daha Konuş: konuşma sırasını başa sarar.
   void restartDiscussionTurn() {
     final round = currentRound;
     if (round == null) return;
@@ -248,18 +426,18 @@ class GameProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// "Oylamaya Geç": serbest tartışmayı bitirip VOTING fazına geçirir.
+  /// Oylamaya Geç: tartışmayı bitirip VOTING fazına geçirir.
   void proceedToVoting() {
     if (_engine == null) return;
-    _engine!.proceedToVoting();
     _isDiscussionRoundComplete = false;
+    _engine!.proceedToVoting();
     notifyListeners();
   }
 
-  /// Kart dağıtımı sırasında kelimeleri/rolleri yeniden dağıtır (seçili casus modu korunur).
+  /// Kart dağıtımı sırasında kelimeleri/rolleri yeniden dağıtır.
   void rerollCurrentRoundWords() {
     if (_engine == null) return;
-    _engine!.rerollCurrentRoundWords(spyPreference: _selectedSpyMode);
+    _engine!.rerollCurrentRoundWords(spyMode: _selectedSpyMode);
     notifyListeners();
   }
 
@@ -285,6 +463,7 @@ class GameProvider extends ChangeNotifier {
 
   void finishRound() {
     _engine!.finishRound();
+    _isDiscussionRoundComplete = false;
     notifyListeners();
   }
 
@@ -297,6 +476,8 @@ class GameProvider extends ChangeNotifier {
   void resetGame() {
     _engine = null;
     _settings = null;
+    _isDiscussionRoundComplete = false;
+    _currentGameStatsRecorded = false;
     for (final p in _players) {
       p.score = 0;
     }
@@ -306,7 +487,7 @@ class GameProvider extends ChangeNotifier {
   void addPlayerMidGame(String name) {
     final trimmed = name.trim();
     if (trimmed.isEmpty || _engine == null) return;
-    
+
     final player = _engine!.addPlayerMidGame(trimmed);
     _players.add(player);
     notifyListeners();

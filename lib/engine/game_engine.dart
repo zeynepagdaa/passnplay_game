@@ -49,7 +49,24 @@ class GameEngine {
     }
   }
 
-  RoundState startNewRound({SpyModePreference spyPreference = SpyModePreference.random}) {
+  SpyModePreference _toPreference(SpyMode mode) {
+    switch (mode) {
+      case SpyMode.blackOnly:
+        return SpyModePreference.blackOnly;
+      case SpyMode.whiteOnly:
+        return SpyModePreference.whiteOnly;
+      case SpyMode.mixed:
+        return SpyModePreference.random;
+    }
+  }
+
+  // -----------------------------------------------------------------
+  // 1) TUR BAŞLATMA (SETUP -> DEALING)
+  // -----------------------------------------------------------------
+  RoundState startNewRound({SpyMode? spyMode, SpyModePreference? spyPreference}) {
+    final activeMode = spyMode ?? _state.settings.spyMode;
+    final preference = spyPreference ?? _toPreference(activeMode);
+
     final roundNumber = _state.rounds.length + 1;
     final allPlayers = _players.values.toList();
     final playerIds = allPlayers.map((p) => p.id).toList();
@@ -59,7 +76,7 @@ class GameEngine {
 
     final distribution = calculateSpyDistribution(
       playerIds.length,
-      preference: spyPreference,
+      preference: preference,
       maxSpyRatio: _state.settings.maxSpyRatio,
     );
     final selection = pickSpyPlayers(playerIds, distribution);
@@ -94,8 +111,11 @@ class GameEngine {
     return round;
   }
 
-  RoundState rerollCurrentRoundWords({required SpyModePreference spyPreference}) {
+  /// Mevcut turdaki kelime çiftini atlar ve yeni kelimelerle rolleri baştan dağıtır.
+  RoundState rerollCurrentRoundWords({SpyMode? spyMode, SpyModePreference? spyPreference}) {
     _assertPhase(RoundPhase.dealing);
+    final activeMode = spyMode ?? _state.settings.spyMode;
+    final preference = spyPreference ?? _toPreference(activeMode);
     final currentRound = getCurrentRound();
 
     final newWordPair = pickNextWordPair(_wordPool, _usedPairIds);
@@ -105,7 +125,7 @@ class GameEngine {
 
     final distribution = calculateSpyDistribution(
       playerIds.length,
-      preference: spyPreference,
+      preference: preference,
       maxSpyRatio: _state.settings.maxSpyRatio,
     );
     final selection = pickSpyPlayers(playerIds, distribution);
@@ -131,6 +151,9 @@ class GameEngine {
     return updatedRound;
   }
 
+  // -----------------------------------------------------------------
+  // 2) DEALING FAZI — Pass & Play kart görüntüleme sırası
+  // -----------------------------------------------------------------
   String getPlayerAwaitingCardView() {
     _assertPhase(RoundPhase.dealing);
     final round = getCurrentRound();
@@ -154,6 +177,9 @@ class GameEngine {
     }
   }
 
+  // -----------------------------------------------------------------
+  // 3) DISCUSSION FAZI — ipucu söyleme sırası (activeOrder üzerinden)
+  // -----------------------------------------------------------------
   String getPlayerAwaitingClue() {
     _assertPhase(RoundPhase.discussion);
     final round = getCurrentRound();
@@ -178,6 +204,9 @@ class GameEngine {
     round.phase = RoundPhase.voting;
   }
 
+  // -----------------------------------------------------------------
+  // 4) VOTING FAZI
+  // -----------------------------------------------------------------
   void submitVote(String voterId, String votedPlayerId) {
     _assertPhase(RoundPhase.voting);
     final round = getCurrentRound();
@@ -236,6 +265,9 @@ class GameEngine {
     round.phase = RoundPhase.reveal;
   }
 
+  // -----------------------------------------------------------------
+  // 5) REVEAL FAZI — oylanan oyuncunun kartı açığa çıkar
+  // -----------------------------------------------------------------
   RoundState resolveReveal() {
     _assertPhase(RoundPhase.reveal);
     final round = getCurrentRound();
@@ -289,6 +321,9 @@ class GameEngine {
     );
   }
 
+  // -----------------------------------------------------------------
+  // 6) WHITE_GUESS FAZI — özel Beyaz Kart kuralı
+  // -----------------------------------------------------------------
   RoundState submitWhiteCardGuess(String playerId, String guessedWord) {
     _assertPhase(RoundPhase.whiteGuess);
     final round = getCurrentRound();
@@ -309,6 +344,9 @@ class GameEngine {
     return round;
   }
 
+  // -----------------------------------------------------------------
+  // 7) PUANLAMA (RESULT fazına geçerken bir kez uygulanır)
+  // -----------------------------------------------------------------
   void _applyScoring(RoundState round) {
     switch (round.winner) {
       case RoundWinner.innocents:
@@ -336,6 +374,9 @@ class GameEngine {
     }
   }
 
+  // -----------------------------------------------------------------
+  // 8) TUR SONU
+  // -----------------------------------------------------------------
   bool finishRound() {
     _assertPhase(RoundPhase.result);
     return true;
@@ -345,13 +386,15 @@ class GameEngine {
     _state.status = GameStatus.finished;
   }
 
+  // -----------------------------------------------------------------
+  // 9) DİNAMİK OYUNCU YÖNETİMİ (Tur aralarında ekle/çıkar)
+  // -----------------------------------------------------------------
   Player addPlayerMidGame(String name) {
-    final newId = 'player_${DateTime.now().millisecondsSinceEpoch}';
-    final newPlayer = Player(id: newId, name: name, score: 0);
-    
-    _players[newId] = newPlayer;
-    if (!_state.players.contains(newId)) {
-      _state.players.add(newId);
+    final newPlayer = createPlayer(name);
+
+    _players[newPlayer.id] = newPlayer;
+    if (!_state.players.contains(newPlayer.id)) {
+      _state.players.add(newPlayer.id);
     }
     return newPlayer;
   }
