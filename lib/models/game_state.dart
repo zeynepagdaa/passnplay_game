@@ -41,6 +41,13 @@ class RoundState {
   WhiteCardGuess? whiteCardGuess;
   bool isDiscussionRoundComplete; // ilk konuşma turu tamamlandı mı (ek tur döngüsü için)
 
+  /// Üst üste kaç eşit oy (yeniden oylama) yaşandı. Kesin sonuçta sıfırlanır.
+  int tieRevoteCount;
+
+  /// Boş değilse: yeniden oylamadayız ve OY VERİLEBİLECEK adaylar bunlardır
+  /// (eşitlikte kalan oyuncular). Boşsa aktif herkes aday olabilir.
+  List<String> voteCandidates;
+
   RoundState({
     required this.roundNumber,
     required this.wordPair,
@@ -56,8 +63,11 @@ class RoundState {
     this.winner,
     this.whiteCardGuess,
     this.isDiscussionRoundComplete = false,
+    this.tieRevoteCount = 0,
+    List<String>? voteCandidates,
   })  : votes = votes ?? {},
-        eliminatedPlayerIds = eliminatedPlayerIds ?? [];
+        eliminatedPlayerIds = eliminatedPlayerIds ?? [],
+        voteCandidates = voteCandidates ?? [];
 }
 
 class GameSettings {
@@ -65,6 +75,7 @@ class GameSettings {
   final double maxSpyRatio; // varsayılan 0.30
   final bool allowMixedMode;
   final SpyMode spyMode; // varsayılan SpyMode.blackOnly
+  final int spyCount; // seçilen casus sayısı (1..%30 üst sınırı); varsayılan 1
   final List<String> selectedPackIds; // dahili + kullanıcı paketlerinden seçilenler
 
   const GameSettings({
@@ -72,6 +83,7 @@ class GameSettings {
     this.maxSpyRatio = 0.3,
     this.allowMixedMode = true,
     this.spyMode = SpyMode.blackOnly,
+    this.spyCount = 1,
     required this.selectedPackIds,
   });
 }
