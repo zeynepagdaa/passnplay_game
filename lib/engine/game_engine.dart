@@ -10,6 +10,10 @@ const int scoreInnocentWin = 1;
 const int scoreSpyWin = 2;
 const int scoreWhiteSoloWin = 3;
 
+/// Üst üste en fazla kaç kez yeniden oylama yapılır. Bu sayıdan sonra yine
+/// eşitlik çıkarsa, kilitlenmeyi önlemek için eşit adaylardan biri rastgele elenir.
+const int maxTieRevotes = 2;
+
 class GameEngine {
   late final GameState _state;
   final Map<String, Player> _players;
@@ -56,7 +60,7 @@ class GameEngine {
       case SpyMode.whiteOnly:
         return SpyModePreference.whiteOnly;
       case SpyMode.mixed:
-        return SpyModePreference.random;
+        return SpyModePreference.mixed;
     }
   }
 
@@ -76,6 +80,7 @@ class GameEngine {
 
     final distribution = calculateSpyDistribution(
       playerIds.length,
+      spyCount: _state.settings.spyCount,
       preference: preference,
       maxSpyRatio: _state.settings.maxSpyRatio,
     );
@@ -125,6 +130,7 @@ class GameEngine {
 
     final distribution = calculateSpyDistribution(
       playerIds.length,
+      spyCount: _state.settings.spyCount,
       preference: preference,
       maxSpyRatio: _state.settings.maxSpyRatio,
     );
@@ -217,42 +223,64 @@ class GameEngine {
     if (!round.activeOrder.contains(votedPlayerId)) {
       throw StateError('Elenen oyuncu ($votedPlayerId) oylanamaz.');
     }
+    if (voterId == votedPlayerId) {
+      throw StateError('Oyuncu kendine oy veremez.');
+    }
+    // Yeniden oylamada sadece eşitlikte kalan adaylara oy verilebilir.
+    if (round.voteCandidates.isNotEmpty &&
+        !round.voteCandidates.contains(votedPlayerId)) {
+      throw StateError(
+          'Yeniden oylamada sadece eşit oy alan oyunculara oy verilebilir.');
+    }
 
     round.votes[voterId] = votedPlayerId;
 
     final allVoted = round.activeOrder.every((id) => round.votes.containsKey(id));
     if (allVoted) {
-      round.eliminatedPlayerId = _tallyVotes(round.votes, round.activeOrder);
-      round.phase = RoundPhase.reveal;
+      _finishVoting(round);
     }
   }
 
-  String _tallyVotes(Map<String, String> votes, List<String> activeOrder) {
+  /// Verilen oyları sayar. En yüksek oyu alan tek oyuncu varsa onu eler ve
+  /// REVEAL fazına geçer. Eşitlik varsa oylar sıfırlanır ve (sınıra kadar)
+  /// sadece eşit adaylar arasında YENİDEN OYLAMA yapılır.
+  void _finishVoting(RoundState round) {
     final counts = <String, int>{};
-    for (final votedId in votes.values) {
+    for (final votedId in round.votes.values) {
       counts[votedId] = (counts[votedId] ?? 0) + 1;
     }
+    final maxVotes = counts.values.reduce((a, b) => a > b ? a : b);
+    // activeOrder sırasını koruyarak liderleri topla (deterministik sıra).
+    final leaders = round.activeOrder
+        .where((id) => (counts[id] ?? 0) == maxVotes)
+        .toList();
 
-    final orderIndex = <String, int>{
-      for (var i = 0; i < activeOrder.length; i++) activeOrder[i]: i,
-    };
+    if (leaders.length == 1) {
+      _setEliminated(round, leaders.first);
+      return;
+    }
 
-    String winner = '';
-    int maxVotes = -1;
-    int winnerIndex = 1 << 30;
+    if (round.tieRevoteCount >= maxTieRevotes) {
+      // Kilitlenme koruması: eşit adaylardan birini rastgele ele.
+      _setEliminated(round, shuffleList(leaders).first);
+      return;
+    }
 
-    counts.forEach((playerId, count) {
-      final idx = orderIndex[playerId] ?? (1 << 30);
-      final isBetter = count > maxVotes || (count == maxVotes && idx < winnerIndex);
-      if (isBetter) {
-        maxVotes = count;
-        winner = playerId;
-        winnerIndex = idx;
-      }
-    });
-    return winner;
+    round.tieRevoteCount++;
+    round.voteCandidates = leaders;
+    round.votes = {};
+    round.eliminatedPlayerId = null;
+    // phase VOTING olarak kalır.
   }
 
+  void _setEliminated(RoundState round, String playerId) {
+    round.eliminatedPlayerId = playerId;
+    round.tieRevoteCount = 0;
+    round.voteCandidates = [];
+    round.phase = RoundPhase.reveal;
+  }
+
+  /// Henüz herkes oy vermeden mevcut oylarla sonucu bağlar.
   void resolveVotingResult() {
     _assertPhase(RoundPhase.voting);
     final round = getCurrentRound();
@@ -260,9 +288,7 @@ class GameEngine {
     if (round.votes.isEmpty) {
       throw StateError('Henüz hiç oy kullanılmadı.');
     }
-
-    round.eliminatedPlayerId = _tallyVotes(round.votes, round.activeOrder);
-    round.phase = RoundPhase.reveal;
+    _finishVoting(round);
   }
 
   // -----------------------------------------------------------------
@@ -274,34 +300,48 @@ class GameEngine {
     final eliminatedId = round.eliminatedPlayerId!;
     final eliminated = _getAssignment(round, eliminatedId);
 
-    if (eliminated.cardType == CardType.white) {
-      round.phase = RoundPhase.whiteGuess;
+    switch (eliminated.cardType) {
+      case CardType.white:
+        // Yakalansa bile ana kelimeyi tahmin etme hakkı vardır.
+        round.phase = RoundPhase.whiteGuess;
+        return round;
+      case CardType.main:
+        // Masum biri elendi -> casuslar kazanır.
+        round.winner = RoundWinner.spies;
+        _applyScoring(round);
+        round.phase = RoundPhase.result;
+        return round;
+      case CardType.black:
+        return _afterSpyCaught(round, eliminatedId);
+    }
+  }
+
+  /// Bir casus (Siyah ya da yanlış tahmin eden Beyaz) yakalandıktan sonraki
+  /// ortak akış:
+  ///  - Gizli casus kalmadıysa -> MASUMLAR kazanır.
+  ///  - Gizli casus kaldı ve masumlar artık casus sayısından fazla değilse
+  ///    -> CASUSLAR kazanır.
+  ///  - Aksi halde tartışma yeni aktif oyuncularla devam eder.
+  RoundState _afterSpyCaught(RoundState round, String caughtId) {
+    round.eliminatedPlayerIds.add(caughtId);
+    round.activeOrder = round.activeOrder.where((id) => id != caughtId).toList();
+
+    final hiddenSpies = round.assignments
+        .where((a) =>
+            (a.cardType == CardType.black || a.cardType == CardType.white) &&
+            !round.eliminatedPlayerIds.contains(a.playerId))
+        .length;
+
+    if (hiddenSpies == 0) {
+      round.winner = RoundWinner.innocents;
+      _applyScoring(round);
+      round.phase = RoundPhase.result;
       return round;
     }
 
-    if (eliminated.cardType == CardType.main) {
+    final innocentsLeft = round.activeOrder.length - hiddenSpies;
+    if (innocentsLeft <= hiddenSpies) {
       round.winner = RoundWinner.spies;
-      _applyScoring(round);
-      round.phase = RoundPhase.result;
-      return round;
-    }
-
-    round.eliminatedPlayerIds.add(eliminatedId);
-    round.activeOrder = round.activeOrder.where((id) => id != eliminatedId).toList();
-
-    final remainingHiddenSpies = round.assignments.where((a) =>
-        (a.cardType == CardType.black || a.cardType == CardType.white) &&
-        !round.eliminatedPlayerIds.contains(a.playerId));
-
-    if (remainingHiddenSpies.isEmpty) {
-      round.winner = RoundWinner.innocents;
-      _applyScoring(round);
-      round.phase = RoundPhase.result;
-      return round;
-    }
-
-    if (round.activeOrder.length <= 1) {
-      round.winner = RoundWinner.innocents;
       _applyScoring(round);
       round.phase = RoundPhase.result;
       return round;
@@ -309,6 +349,8 @@ class GameEngine {
 
     round.votes = {};
     round.eliminatedPlayerId = null;
+    round.tieRevoteCount = 0;
+    round.voteCandidates = [];
     round.currentTurnIndex = 0;
     round.phase = RoundPhase.discussion;
     return round;
@@ -337,11 +379,16 @@ class GameEngine {
     round.whiteCardGuess =
         WhiteCardGuess(playerId: playerId, guessedWord: guessedWord, isCorrect: isCorrect);
 
-    round.winner = isCorrect ? RoundWinner.whiteCardSolo : RoundWinner.spies;
+    if (isCorrect) {
+      // Doğru tahmin: Beyaz kart turu tek başına kazanır.
+      round.winner = RoundWinner.whiteCardSolo;
+      _applyScoring(round);
+      round.phase = RoundPhase.result;
+      return round;
+    }
 
-    _applyScoring(round);
-    round.phase = RoundPhase.result;
-    return round;
+    // Yanlış tahmin: Beyaz kart da yakalanmış bir casus sayılır (Siyah kartla aynı akış).
+    return _afterSpyCaught(round, playerId);
   }
 
   // -----------------------------------------------------------------

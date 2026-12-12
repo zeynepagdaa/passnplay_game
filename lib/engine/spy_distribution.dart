@@ -1,21 +1,25 @@
 
 // "Casus Sayısı Sınırı & Karma Mod" kuralının tek doğru kaynağı.
 //
-// KURAL (verilen formül, birebir):
-//   maxSpies = (playerCount * 0.30).floor(), en az 1.
+// KURALLAR:
+//  - Üst sınır: maxSpies = (playerCount * 0.30).floor(), en az 1.
+//  - Kullanıcı 1..maxSpies arasında bir casus sayısı seçer (varsayılan 1).
+//    Sınır dışı değerler sessizce bu aralığa çekilir (clamp).
+//  - Tek casus (1):
+//      blackOnly -> Siyah, whiteOnly -> Beyaz, mixed/random -> rastgele.
+//  - Birden fazla casus:
+//      blackOnly -> hepsi Siyah, whiteOnly -> hepsi Beyaz,
+//      mixed/random -> olabildiğince EŞİT bölünür (fark en fazla 1).
+//      Tek sayıda casusta fazla kalan kart rastgele bir türe gider.
 //
-// n=6 için (6*0.30).floor() = 1 sonucunu verir; yani
-// "6 oyuncudan itibaren birden fazla casus / karma mod" ifadesi ancak
-// n>=7'de matematiksel olarak mümkün hale gelir ((7*0.30).floor()=2).
-// Bu kasıtlı bir tasarım kararıdır, TypeScript prototipinde de
-// dokümante edilmiştir — formül değiştirilmemelidir.
+// n=6 için (6*0.30).floor() = 1 olduğundan çoklu casus ancak n>=7'de mümkündür.
 
 import 'dart:math';
 import '../models/card_assignment.dart';
 
 const int minPlayers = 3;
 const double defaultMaxSpyRatio = 0.3;
-const int multiSpyThreshold = 6;
+const int minSpyCount = 1;
 
 enum SpyModePreference { blackOnly, whiteOnly, mixed, random }
 
@@ -35,57 +39,64 @@ int getMaxSpyCount(int playerCount, {double maxSpyRatio = defaultMaxSpyRatio}) {
         'Oyun en az $minPlayers oyuncu gerektirir (verilen: $playerCount).');
   }
   final rawCap = (playerCount * maxSpyRatio).floor();
-  return max(1, rawCap);
+  return max(minSpyCount, rawCap);
 }
 
-/// Bir turluk casus dağılımını (kaç Siyah, kaç Beyaz) hesaplar.
-/// Cap'i (getMaxSpyCount) ASLA aşmaz.
-SpyDistribution calculateSpyDistribution(
+/// İstenen casus sayısını [1, maxSpies] aralığına çeker.
+int clampSpyCount(
+  int requested,
   int playerCount, {
-  SpyModePreference preference = SpyModePreference.random,
   double maxSpyRatio = defaultMaxSpyRatio,
 }) {
   final maxSpies = getMaxSpyCount(playerCount, maxSpyRatio: maxSpyRatio);
-  final canGoMulti = playerCount >= multiSpyThreshold && maxSpies >= 2;
+  return requested.clamp(minSpyCount, maxSpies);
+}
 
-  // --- Tek casus zorunlu senaryo (playerCount < 6 ya da cap=1) ---
-  if (!canGoMulti) {
+/// Bir turluk casus dağılımını (kaç Siyah, kaç Beyaz) hesaplar.
+/// Toplam casus sayısı ASLA getMaxSpyCount'u aşmaz ve en az 1'dir.
+SpyDistribution calculateSpyDistribution(
+  int playerCount, {
+  int spyCount = minSpyCount,
+  SpyModePreference preference = SpyModePreference.random,
+  double maxSpyRatio = defaultMaxSpyRatio,
+}) {
+  final total = clampSpyCount(spyCount, playerCount, maxSpyRatio: maxSpyRatio);
+
+  // --- Tek casus ---
+  if (total == 1) {
     final type = _resolveSingleSpyType(preference);
     return type == CardType.black
         ? const SpyDistribution(blackCount: 1, whiteCount: 0)
         : const SpyDistribution(blackCount: 0, whiteCount: 1);
   }
 
-  // --- Çoklu casus mümkün senaryo (playerCount >= 6 ve maxSpies >= 2) ---
+  // --- Birden fazla casus ---
   switch (preference) {
     case SpyModePreference.blackOnly:
-      return SpyDistribution(blackCount: maxSpies, whiteCount: 0);
+      return SpyDistribution(blackCount: total, whiteCount: 0);
     case SpyModePreference.whiteOnly:
-      return SpyDistribution(blackCount: 0, whiteCount: maxSpies);
+      return SpyDistribution(blackCount: 0, whiteCount: total);
     case SpyModePreference.mixed:
-      return _splitMixedSpies(maxSpies);
     case SpyModePreference.random:
-      final goMixed = _rng.nextDouble() < 0.5;
-      if (goMixed) return _splitMixedSpies(maxSpies);
-      final type = _resolveSingleSpyType(SpyModePreference.random);
-      return type == CardType.black
-          ? SpyDistribution(blackCount: maxSpies, whiteCount: 0)
-          : SpyDistribution(blackCount: 0, whiteCount: maxSpies);
+      return _balancedSplit(total);
   }
 }
 
-/// maxSpies'ı Siyah/Beyaz arasında en az 1'er olacak şekilde rastgele böler.
-SpyDistribution _splitMixedSpies(int maxSpies) {
-  // maxSpies >= 2 garantisi canGoMulti kontrolünde sağlandı.
-  final blackCount = 1 + _rng.nextInt(maxSpies - 1);
-  final whiteCount = maxSpies - blackCount;
-  return SpyDistribution(blackCount: blackCount, whiteCount: whiteCount);
+/// [total] >= 2 casusu Siyah/Beyaz arasında olabildiğince eşit böler.
+/// Tek sayıda fazla kalan kart rastgele bir türe verilir.
+SpyDistribution _balancedSplit(int total) {
+  final half = total ~/ 2;
+  final extra = total - half * 2; // 0 ya da 1
+  final blackGetsExtra = _rng.nextBool();
+  final black = half + (blackGetsExtra ? extra : 0);
+  final white = total - black;
+  return SpyDistribution(blackCount: black, whiteCount: white);
 }
 
 CardType _resolveSingleSpyType(SpyModePreference preference) {
   if (preference == SpyModePreference.blackOnly) return CardType.black;
   if (preference == SpyModePreference.whiteOnly) return CardType.white;
-  return _rng.nextDouble() < 0.5 ? CardType.black : CardType.white;
+  return _rng.nextBool() ? CardType.black : CardType.white;
 }
 
 class SpyPlayerSelection {
