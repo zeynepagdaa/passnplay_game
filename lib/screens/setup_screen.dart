@@ -449,6 +449,16 @@ class _SetupScreenState extends State<SetupScreen> {
               ),
               const SizedBox(height: 14),
 
+              // Casus Sayısı (1 .. oyuncu sayısının %30'u)
+              _SpyCountSelector(
+                count: provider.selectedSpyCount,
+                max: provider.maxSelectableSpyCount,
+                mode: provider.selectedSpyMode,
+                enabled: hasEnoughPlayers,
+                onChanged: provider.setSpyCount,
+              ),
+              const SizedBox(height: 14),
+
               // Oyunu Başlat Butonu
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -491,6 +501,81 @@ class _SetupScreenState extends State<SetupScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Casus sayısı seçici: 1 ile (oyuncu sayısının %30'u, en az 1) arasında.
+class _SpyCountSelector extends StatelessWidget {
+  final int count;
+  final int max;
+  final SpyMode mode;
+  final bool enabled;
+  final ValueChanged<int> onChanged;
+
+  const _SpyCountSelector({
+    required this.count,
+    required this.max,
+    required this.mode,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  String _hint() {
+    if (!enabled) return 'Casus sayısını seçmek için en az 3 oyuncu ekleyin.';
+    if (max == 1) return 'Bu oyuncu sayısında en fazla 1 casus olabilir (%30 kuralı).';
+    if (mode == SpyMode.mixed && count == 1) {
+      return 'Tek casus: Siyah ya da Beyaz kart rastgele seçilir.';
+    }
+    if (mode == SpyMode.mixed) {
+      return 'Siyah ve Beyaz kartlar olabildiğince eşit dağıtılır.';
+    }
+    return "En fazla $max casus (oyuncu sayısının %30'u).";
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final canDecrease = enabled && count > 1;
+    final canIncrease = enabled && count < max;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Casus sayısı', style: theme.textTheme.bodyLarge),
+              ),
+              IconButton(
+                icon: const Icon(Icons.remove_circle_outline_rounded),
+                color: theme.colorScheme.secondary,
+                onPressed: canDecrease ? () => onChanged(count - 1) : null,
+              ),
+              SizedBox(
+                width: 32,
+                child: Text(
+                  '$count',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.add_circle_outline_rounded),
+                color: theme.colorScheme.primary,
+                onPressed: canIncrease ? () => onChanged(count + 1) : null,
+              ),
+            ],
+          ),
+          Text(_hint(), style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13)),
+        ],
       ),
     );
   }

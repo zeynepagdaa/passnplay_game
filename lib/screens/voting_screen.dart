@@ -39,6 +39,13 @@ class _VotingScreenState extends State<VotingScreen> {
     final votes = round.votes;
     final allVoted = votes.length == activePlayerIds.length;
 
+    // Eşit oy sonrası yeniden oylama: sadece eşit kalan adaylara oy verilebilir.
+    final tieCandidateIds = round.voteCandidates;
+    final isRevote = tieCandidateIds.isNotEmpty;
+    final targets = isRevote
+        ? players.where((p) => tieCandidateIds.contains(p.id)).toList()
+        : players;
+
     return Scaffold(
       backgroundColor: const Color(0xFF1A1A24),
       drawer: const RulesDrawer(),
@@ -79,6 +86,29 @@ class _VotingScreenState extends State<VotingScreen> {
               ),
               const SizedBox(height: 24),
               
+              if (isRevote) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  child: Text(
+                    'EŞİT OY! Yeniden oylama: ${targets.map((p) => p.name).join(', ')}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.tertiary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
               // Seçmen / Hedef Izgarası
               Expanded(
                 child: GridView.builder(
@@ -88,9 +118,9 @@ class _VotingScreenState extends State<VotingScreen> {
                     mainAxisSpacing: 16,
                     childAspectRatio: 1.0, 
                   ),
-                  itemCount: players.length,
+                  itemCount: _selectedVoterId == null ? players.length : targets.length,
                   itemBuilder: (context, index) {
-                    final player = players[index];
+                    final player = (_selectedVoterId == null ? players : targets)[index];
                     
                     if (_selectedVoterId == null) {
                       // STAGE 1: SEÇMEN SEÇİMİ
