@@ -52,6 +52,22 @@ class GameProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // --- 1b) Casus Sayısı (1 .. oyuncu sayısının %30'u) ---
+  int _selectedSpyCount = minSpyCount;
+
+  /// Mevcut oyuncu sayısı için seçilebilecek en yüksek casus sayısı (en az 1).
+  int get maxSelectableSpyCount =>
+      _players.length < minPlayers ? minSpyCount : getMaxSpyCount(_players.length);
+
+  /// Oyuncu sayısı değişse bile her zaman geçerli aralıkta kalan casus sayısı.
+  int get selectedSpyCount =>
+      _selectedSpyCount.clamp(minSpyCount, maxSelectableSpyCount);
+
+  void setSpyCount(int count) {
+    _selectedSpyCount = count.clamp(minSpyCount, maxSelectableSpyCount);
+    notifyListeners();
+  }
+
   // --- 2) Tartışma Aşaması Ek Tur Durumu ---
   bool _isDiscussionRoundComplete = false;
   bool get isDiscussionRoundComplete => _isDiscussionRoundComplete;
@@ -168,7 +184,7 @@ class GameProvider extends ChangeNotifier {
     }
 
     for (final p in _players) {
-      final key = p.name.trim().toLowerCase();
+      final key = normalizeTr(p.name);
       final stat = _stats.playerStats.putIfAbsent(
         key,
         () => PlayerStat(name: p.name.trim()),
@@ -187,7 +203,7 @@ class GameProvider extends ChangeNotifier {
     final topScore = sorted.first.score;
 
     for (final p in _players) {
-      final key = p.name.trim().toLowerCase();
+      final key = normalizeTr(p.name);
       final stat = _stats.playerStats.putIfAbsent(
         key,
         () => PlayerStat(name: p.name.trim()),
@@ -213,9 +229,31 @@ class GameProvider extends ChangeNotifier {
     final raw = _prefs!.getString(_gameStatsPrefsKey);
     if (raw == null) return;
     try {
-      _stats = GameStats.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      _stats = _migrateStatKeys(
+        GameStats.fromJson(jsonDecode(raw) as Map<String, dynamic>),
+      );
       notifyListeners();
     } catch (_) {}
+  }
+
+  /// Eski sürümler anahtarı toLowerCase() ile üretiyordu (Türkçe İ/I yanlış).
+  /// Yüklerken anahtarları normalizeTr ile yeniden üretir; çakışanları birleştirir.
+  GameStats _migrateStatKeys(GameStats old) {
+    final merged = <String, PlayerStat>{};
+    for (final stat in old.playerStats.values) {
+      final key = normalizeTr(stat.name);
+      final existing = merged[key];
+      if (existing == null) {
+        merged[key] = stat;
+      } else {
+        existing.gamesPlayed += stat.gamesPlayed;
+        existing.gameWins += stat.gameWins;
+        existing.roundsPlayed += stat.roundsPlayed;
+        existing.totalScore += stat.totalScore;
+      }
+    }
+    old.playerStats = merged;
+    return old;
   }
 
   Future<void> _persistStats() async {
@@ -366,6 +404,7 @@ class GameProvider extends ChangeNotifier {
       playerCount: _players.length,
       selectedPackIds: _selectedPackIds.toList(),
       spyMode: _selectedSpyMode,
+      spyCount: selectedSpyCount,
     );
     _engine = GameEngine(_players, _settings!, _buildPool());
     _isDiscussionRoundComplete = false;

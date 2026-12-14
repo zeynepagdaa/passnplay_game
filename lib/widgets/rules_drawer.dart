@@ -169,7 +169,7 @@ class RulesDrawer extends StatelessWidget {
           body:
               '• Masum: Ortak kelimeyi görür.\n'
               '• Siyah Casus: Masumların kelimesine çok yakın, farklı bir kelime görür.\n'
-              '• Beyaz Casus: Hiç kelime görmez; elenirse masumların kelimesini tahmin ederek turu tek başına kazanabilir.',
+              '• Beyaz Casus: Hiç kelime görmez; elenirse masumların kelimesini tahmin ederek turu tek başına kazanabilir. Yanlış tahmin ederse yakalanmış bir casus sayılır.',
         ),
         const SizedBox(height: 12),
         _buildInfoCard(
