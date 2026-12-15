@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/player.dart';
+import '../models/word_pair.dart';
 import '../state/game_provider.dart';
+import '../widgets/report_word_dialog.dart';
 import 'home_screen.dart';
 
 class ResultScreen extends StatelessWidget {
@@ -129,8 +131,9 @@ class ResultScreen extends StatelessWidget {
     final provider = context.watch<GameProvider>();
     final rankedPlayers = provider.playersByScoreDesc();
     final theme = Theme.of(context);
+    final round = provider.currentRound;
 
-    final currentRoundNum = provider.currentRound?.roundNumber ?? 1;
+    final currentRoundNum = round?.roundNumber ?? 1;
     final nextRoundNum = currentRoundNum + 1;
     final nextButtonLabel = nextRoundNum <= roundsPerBlock
         ? 'SONRAKİ TUR ($nextRoundNum/$roundsPerBlock)'
@@ -150,6 +153,11 @@ class ResultScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (round != null) ...[
+                _RoundWordsCard(pair: round.wordPair),
+                const SizedBox(height: 16),
+              ],
+
               Text(
                 'SKOR TABLOSU',
                 textAlign: TextAlign.center,
@@ -379,6 +387,75 @@ class ResultScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Tur sonunda açığa çıkan Ana Kelime ve Siyah Kelime çiftini gösterir ve
+/// şikayet diyaloğuna erişim sağlar.
+class _RoundWordsCard extends StatelessWidget {
+  final WordPair pair;
+  const _RoundWordsCard({required this.pair});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Turun Kelimeleri',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 12,
+                    color: Colors.white54,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: pair.mainWord,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                      const TextSpan(
+                        text: '  →  ',
+                        style: TextStyle(color: Colors.white38),
+                      ),
+                      TextSpan(
+                        text: pair.spyWord,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: theme.colorScheme.secondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Kelimeyi şikayet et',
+            icon: Icon(
+              Icons.flag_outlined,
+              color: theme.colorScheme.secondary,
+            ),
+            onPressed: () => showReportWordDialog(context, pair),
+          ),
+        ],
       ),
     );
   }

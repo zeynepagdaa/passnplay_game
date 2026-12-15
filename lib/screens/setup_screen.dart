@@ -5,7 +5,7 @@ import '../models/game_state.dart';
 import '../state/game_provider.dart';
 import '../widgets/rules_drawer.dart';
 import 'game_flow_screen.dart';
-import 'word_pack_manager_screen.dart';
+import 'word_library_screen.dart';
 
 class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key});
@@ -387,7 +387,7 @@ class _SetupScreenState extends State<SetupScreen> {
 
               const SizedBox(height: 8),
 
-              // Kelime Paketleri Butonu
+              // Kelime Kütüphanesi Butonu
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   backgroundColor: theme.colorScheme.surface,
@@ -403,11 +403,11 @@ class _SetupScreenState extends State<SetupScreen> {
                   size: 24,
                 ),
                 label: Text(
-                  'Kelime Paketleri (${provider.selectedPackIds.length} seçili)',
+                  'Kelime Kütüphanesi (${provider.libraryPairCount} çift)',
                   style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const WordPackManagerScreen()),
+                  MaterialPageRoute(builder: (_) => const WordLibraryScreen()),
                 ),
               ),
               const SizedBox(height: 14),

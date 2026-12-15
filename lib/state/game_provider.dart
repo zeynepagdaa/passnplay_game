@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/player.dart';
@@ -25,7 +25,7 @@ const String _savedGroupsPrefsKey = 'saved_player_groups_v1';
 const String _gameStatsPrefsKey = 'game_stats_v1';
 const int roundsPerBlock = 10;
 
-class GameProvider extends ChangeNotifier {
+class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   final List<Player> _players = [];
   late WordLibrary _library;
   final List<WordReport> _reports = [];
@@ -80,8 +80,23 @@ class GameProvider extends ChangeNotifier {
   bool get isDiscussionRoundComplete => _isDiscussionRoundComplete;
 
   GameProvider() {
+    WidgetsBinding.instance.addObserver(this);
     _library = WordLibrary(builtinSource: builtinWordPairsSource);
     _initFuture = _initFromDisk();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _saveActiveGame();
+    }
   }
 
   Future<void> get ready => _initFuture;
@@ -446,7 +461,7 @@ class GameProvider extends ChangeNotifier {
     String? payload;
     try {
       final e = _engine;
-      if (e != null) {
+      if (e != null && e.getState().status != GameStatus.finished) {
         payload = GameSnapshot(
           savedAtMs: DateTime.now().millisecondsSinceEpoch,
           engine: e.toJson(),

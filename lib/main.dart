@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
-import 'state/game_provider.dart';
 import 'screens/setup_screen.dart';
+import 'state/game_provider.dart';
+import 'widgets/resume_gate.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(
     MultiProvider(
       providers: [
@@ -96,7 +98,9 @@ class PassNPlayApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const SetupScreen(),
+      home: const ResumeGate(
+        child: SetupScreen(),
+      ),
     );
   }
 }
