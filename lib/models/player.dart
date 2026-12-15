@@ -1,11 +1,21 @@
-
-
 class Player {
   final String id;
   final String name;
   int score;
 
   Player({required this.id, required this.name, this.score = 0});
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'score': score,
+      };
+
+  factory Player.fromJson(Map<String, dynamic> json) => Player(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        score: (json['score'] as num?)?.toInt() ?? 0,
+      );
 }
 
 int _playerCounter = 0;

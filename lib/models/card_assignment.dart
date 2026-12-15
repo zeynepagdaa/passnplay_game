@@ -14,6 +14,20 @@ class CardAssignment {
     required this.word,
     this.hasViewed = false,
   });
+
+  Map<String, dynamic> toJson() => {
+      'playerId': playerId,
+      'cardType': cardType.name,
+      'word': word,
+      'hasViewed': hasViewed,
+    };
+
+factory CardAssignment.fromJson(Map<String, dynamic> json) => CardAssignment(
+      playerId: json['playerId'] as String,
+      cardType: CardType.values.byName(json['cardType'] as String),
+      word: json['word'] as String?,
+      hasViewed: (json['hasViewed'] as bool?) ?? false,
+    );
 }
 
 /// Tüm oyuncular için kart atamalarını üretir.

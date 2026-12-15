@@ -1,5 +1,5 @@
 import '../models/player.dart';
-import '../models/word_pack.dart';
+import '../models/word_pair.dart';
 import '../models/card_assignment.dart';
 import '../models/game_state.dart';
 import 'spy_distribution.dart';
@@ -22,7 +22,7 @@ class GameEngine {
 
   GameEngine(List<Player> players, GameSettings settings, List<WordPair> wordPool)
       : _players = {for (final p in players) p.id: p},
-        _wordPool = wordPool {
+        _wordPool = List<WordPair>.of(wordPool) {
     _state = GameState(
       settings: settings,
       players: players.map((p) => p.id).toList(),
@@ -30,6 +30,9 @@ class GameEngine {
   }
 
   GameState getState() => _state;
+
+  /// Oyuncular (ekleniş sırasıyla).
+  List<Player> get players => List.unmodifiable(_players.values);
 
   Player getPlayer(String playerId) {
     final player = _players[playerId];
@@ -63,6 +66,10 @@ class GameEngine {
         return SpyModePreference.mixed;
     }
   }
+//Kütüphaneden silinen kelimeyi oyundan da düşürmek için
+  void removeFromPool(String pairId) {
+  _wordPool.removeWhere((p) => p.id == pairId);
+}
 
   // -----------------------------------------------------------------
   // 1) TUR BAŞLATMA (SETUP -> DEALING)
@@ -452,5 +459,57 @@ class GameEngine {
     }
     _players.remove(playerId);
     _state.players.remove(playerId);
+  }
+
+  // -----------------------------------------------------------------
+  // 10) KAYIT / GERİ YÜKLEME (anlık görüntü)
+  // -----------------------------------------------------------------
+  /// Oyunun tam durumunu JSON'a çevirir. Kelime havuzu KAYDEDİLMEZ; sadece
+  /// kullanılmış çift kimlikleri ve turun kendi kelime çifti (tur içinde
+  /// gömülü) saklanır. Geri yüklerken havuz seçili paketlerden yeniden kurulur.
+  Map<String, dynamic> toJson() => {
+        'settings': _state.settings.toJson(),
+        'players': _players.values.map((p) => p.toJson()).toList(),
+        'rounds': _state.rounds.map((r) => r.toJson()).toList(),
+        'currentRoundIndex': _state.currentRoundIndex,
+        'status': _state.status.name,
+        'usedPairIds': _usedPairIds.toList(),
+      };
+
+  /// [toJson] çıktısından motoru yeniden kurar. Bozuk veya uyumsuz veride
+  /// istisna fırlatır; çağıran bunu yakalayıp kaydı temizlemelidir.
+  factory GameEngine.fromJson(Map<String, dynamic> json, List<WordPair> wordPool) {
+    final players = (json['players'] as List<dynamic>)
+        .map((e) => Player.fromJson(e as Map<String, dynamic>))
+        .toList();
+    if (players.length < 3) {
+      throw const FormatException('Kayıtlı oyunda yeterli oyuncu yok.');
+    }
+
+    final settings = GameSettings.fromJson(json['settings'] as Map<String, dynamic>);
+    final rounds = (json['rounds'] as List<dynamic>)
+        .map((e) => RoundState.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final index = (json['currentRoundIndex'] as num).toInt();
+    if (index < -1 || index >= rounds.length) {
+      throw const FormatException('Kayıtlı tur indeksi geçersiz.');
+    }
+
+    final engine = GameEngine(players, settings, wordPool);
+    if (index >= 0 && rounds[index].phase != RoundPhase.result) {
+      final ids = engine._players.keys.toSet();
+      final missing = rounds[index].assignments.any((a) => !ids.contains(a.playerId));
+      if (missing) {
+        throw const FormatException('Kayıtlı turda bilinmeyen oyuncu var.');
+      }
+    }
+
+    engine._state.rounds.addAll(rounds);
+    engine._state.currentRoundIndex = index;
+    engine._state.status = GameStatus.values.byName(json['status'] as String);
+    engine._usedPairIds.addAll(
+      (json['usedPairIds'] as List<dynamic>).map((e) => e as String),
+    );
+    return engine;
   }
 }

@@ -3,25 +3,34 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/player.dart';
-import '../models/word_pack.dart';
+import '../models/word_pair.dart';
+import '../models/word_library.dart';
+import '../models/word_report.dart';
 import '../models/game_state.dart';
 import '../models/saved_groups.dart';
 import '../models/game_stats.dart';
 import '../engine/game_engine.dart';
 import '../engine/spy_distribution.dart';
-import '../engine/word_selection.dart';
-import '../engine/builtin_word_pack.dart';
+import '../engine/game_snapshot.dart';
+import '../engine/builtin_word_pairs.dart';
 
-const String _customPacksPrefsKey = 'custom_word_packs_v1';
+/// Eski sürümlerdeki özel paketler (tek kütüphaneye taşınıp silinir).
+const String _legacyCustomPacksPrefsKey = 'custom_word_packs_v1';
+const String _wordLibraryPrefsKey = 'word_library_v1';
+const String _wordReportsPrefsKey = 'word_reports_v1';
+const String _activeGamePrefsKey = 'active_game_v1';
+const int _maxStoredReports = 200;
+
 const String _savedGroupsPrefsKey = 'saved_player_groups_v1';
 const String _gameStatsPrefsKey = 'game_stats_v1';
 const int roundsPerBlock = 10;
 
 class GameProvider extends ChangeNotifier {
   final List<Player> _players = [];
-  final List<WordPack> _customPacks = [];
-  late final WordPack _builtinPack;
-  final Set<String> _selectedPackIds = {};
+  late WordLibrary _library;
+  final List<WordReport> _reports = [];
+  GameSnapshot? _pendingSnapshot;
+  late final Future<void> _initFuture;
 
   GameEngine? _engine;
   GameSettings? _settings;
@@ -55,11 +64,9 @@ class GameProvider extends ChangeNotifier {
   // --- 1b) Casus Sayısı (1 .. oyuncu sayısının %30'u) ---
   int _selectedSpyCount = minSpyCount;
 
-  /// Mevcut oyuncu sayısı için seçilebilecek en yüksek casus sayısı (en az 1).
   int get maxSelectableSpyCount =>
       _players.length < minPlayers ? minSpyCount : getMaxSpyCount(_players.length);
 
-  /// Oyuncu sayısı değişse bile her zaman geçerli aralıkta kalan casus sayısı.
   int get selectedSpyCount =>
       _selectedSpyCount.clamp(minSpyCount, maxSelectableSpyCount);
 
@@ -73,11 +80,30 @@ class GameProvider extends ChangeNotifier {
   bool get isDiscussionRoundComplete => _isDiscussionRoundComplete;
 
   GameProvider() {
-    _builtinPack = buildBuiltinWordPack();
-    _selectedPackIds.add(_builtinPack.id);
-    _loadCustomPacksFromDisk();
-    _loadSavedGroupsFromDisk();
-    _loadStatsFromDisk();
+    _library = WordLibrary(builtinSource: builtinWordPairsSource);
+    _initFuture = _initFromDisk();
+  }
+
+  Future<void> get ready => _initFuture;
+  Future<void> flushSaves() => _saveChain;
+
+  Future<void> _saveChain = Future<void>.value();
+
+  void _enqueueWrite(Future<void> Function(SharedPreferences prefs) job) {
+    _saveChain = _saveChain.then((_) async {
+      try {
+        _prefs ??= await SharedPreferences.getInstance();
+        await job(_prefs!);
+      } catch (_) {}
+    });
+  }
+
+  Future<void> _initFromDisk() async {
+    await _loadLibraryFromDisk();
+    await _loadReportsFromDisk();
+    await _loadSavedGroupsFromDisk();
+    await _loadStatsFromDisk();
+    await _loadActiveGameFromDisk();
   }
 
   // ---------------------------------------------------------------
@@ -215,7 +241,7 @@ class GameProvider extends ChangeNotifier {
       }
     }
     _persistStats();
-    notifyListeners();
+    _commit();
   }
 
   Future<void> resetStats() async {
@@ -236,8 +262,6 @@ class GameProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Eski sürümler anahtarı toLowerCase() ile üretiyordu (Türkçe İ/I yanlış).
-  /// Yüklerken anahtarları normalizeTr ile yeniden üretir; çakışanları birleştirir.
   GameStats _migrateStatKeys(GameStats old) {
     final merged = <String, PlayerStat>{};
     for (final stat in old.playerStats.values) {
@@ -262,116 +286,237 @@ class GameProvider extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------
-  // Kelime Paketi Yönetimi
+  // Kelime Kütüphanesi (TEK kütüphane: ekle / sil / düzenle / tekrar temizle)
   // ---------------------------------------------------------------
-  WordPack get builtinPack => _builtinPack;
-  List<WordPack> get customPacks => List.unmodifiable(_customPacks);
-  List<WordPack> get allPacks => [_builtinPack, ..._customPacks];
-  Set<String> get selectedPackIds => Set.unmodifiable(_selectedPackIds);
+  WordLibrary get library => _library;
+  List<WordPair> get libraryPairs => _library.pairs;
+  int get libraryPairCount => _library.length;
 
-  void togglePackSelected(String packId, bool selected) {
-    if (selected) {
-      _selectedPackIds.add(packId);
-    } else {
-      _selectedPackIds.remove(packId);
-    }
-    notifyListeners();
-  }
-
-  String? createCustomPack(String name) {
-    try {
-      final pack = createUserWordPack(name);
-      _customPacks.add(pack);
-      _selectedPackIds.add(pack.id);
-      _persistCustomPacks();
+  String? addLibraryPair(String mainWord, String spyWord) {
+    final error = _library.addPair(mainWord, spyWord);
+    if (error == null) {
+      _persistLibrary();
       notifyListeners();
-      return null;
-    } on ArgumentError catch (e) {
-      return e.message.toString();
     }
+    return error;
   }
 
-  String? addWordPairToPack(String packId, String mainWord, String spyWord) {
-    final packIndex = _customPacks.indexWhere((p) => p.id == packId);
-    if (packIndex == -1) return 'Paket bulunamadı (dahili kütüphane düzenlenemez).';
-    try {
-      final pair = createWordPair(mainWord, spyWord, packId);
-      _customPacks[packIndex].pairs.add(pair);
-      _persistCustomPacks();
+  String? replaceLibraryPair(String pairId, String mainWord, String spyWord) {
+    final error = _library.replacePair(pairId, mainWord, spyWord);
+    if (error == null) {
+      _engine?.removeFromPool(pairId);
+      _persistLibrary();
       notifyListeners();
-      return null;
-    } on ArgumentError catch (e) {
-      return e.message.toString();
     }
+    return error;
   }
 
-  void removeWordPairFromPack(String packId, String pairId) {
-    final pack = _customPacks.firstWhere((p) => p.id == packId, orElse: () => _builtinPack);
-    if (!pack.isEditable) return;
-    pack.pairs.removeWhere((p) => p.id == pairId);
-    _persistCustomPacks();
+  WordPair? removeLibraryPair(String pairId) {
+    final removed = _library.removePair(pairId);
+    if (removed != null) {
+      _engine?.removeFromPool(pairId);
+      _persistLibrary();
+      notifyListeners();
+    }
+    return removed;
+  }
+
+  void restoreLibraryPair(WordPair pair) {
+    _library.restorePair(pair);
+    _persistLibrary();
     notifyListeners();
   }
 
-  void deleteCustomPack(String packId) {
-    _customPacks.removeWhere((p) => p.id == packId);
-    _selectedPackIds.remove(packId);
-    _persistCustomPacks();
+  List<DuplicateEntry> findLibraryDuplicates() => _library.findDuplicates();
+
+  int removeLibraryDuplicates() {
+    final dups = _library.findDuplicates();
+    for (final d in dups) {
+      _engine?.removeFromPool(d.remove.id);
+    }
+    final count = _library.removeDuplicates();
+    if (count > 0) {
+      _persistLibrary();
+      notifyListeners();
+    }
+    return count;
+  }
+
+  void resetLibrary() {
+    _library.resetToDefault();
+    _persistLibrary();
     notifyListeners();
   }
 
-  Future<void> _loadCustomPacksFromDisk() async {
+  Future<void> _loadLibraryFromDisk() async {
     _prefs ??= await SharedPreferences.getInstance();
-    final raw = _prefs!.getString(_customPacksPrefsKey);
+    final raw = _prefs!.getString(_wordLibraryPrefsKey);
+    if (raw != null) {
+      try {
+        _library = WordLibrary.fromJson(
+          jsonDecode(raw) as Map<String, dynamic>,
+          builtinSource: builtinWordPairsSource,
+        );
+        notifyListeners();
+      } catch (_) {}
+      return;
+    }
+    await _migrateLegacyPacks();
+  }
+
+  Future<void> _migrateLegacyPacks() async {
+    final raw = _prefs!.getString(_legacyCustomPacksPrefsKey);
     if (raw == null) return;
     try {
-      final List<dynamic> decoded = jsonDecode(raw) as List<dynamic>;
-      _customPacks.clear();
-      for (final item in decoded) {
-        final map = item as Map<String, dynamic>;
-        final pairs = (map['pairs'] as List<dynamic>).map((p) {
+      final rows = <List<String>>[];
+      for (final pack in jsonDecode(raw) as List<dynamic>) {
+        for (final p in (pack as Map<String, dynamic>)['pairs'] as List<dynamic>) {
           final pm = p as Map<String, dynamic>;
-          return WordPair(
-            id: pm['id'] as String,
-            mainWord: pm['mainWord'] as String,
-            spyWord: pm['spyWord'] as String,
-            packId: pm['packId'] as String,
-          );
-        }).toList();
-        _customPacks.add(WordPack(
-          id: map['id'] as String,
-          name: map['name'] as String,
-          isCustom: true,
-          isEditable: true,
-          createdAt: map['createdAt'] as int,
-          updatedAt: map['updatedAt'] as int,
-          pairs: pairs,
-        ));
-        _selectedPackIds.add(map['id'] as String);
+          rows.add([pm['mainWord'] as String, pm['spyWord'] as String]);
+        }
       }
+      _library.importPairs(rows);
+      await _persistLibrary();
+      await _prefs!.remove(_legacyCustomPacksPrefsKey);
       notifyListeners();
     } catch (_) {}
   }
 
-  Future<void> _persistCustomPacks() async {
+  Future<void> _persistLibrary() {
+    final payload = jsonEncode(_library.toJson());
+    _enqueueWrite((p) => p.setString(_wordLibraryPrefsKey, payload));
+    return _saveChain;
+  }
+
+  // ---------------------------------------------------------------
+  // Kelime Şikayetleri
+  // ---------------------------------------------------------------
+  List<WordReport> get wordReports => List.unmodifiable(_reports);
+
+  WordReport reportWord({
+    required WordPair pair,
+    required String reason,
+    String note = '',
+    bool removeFromLibrary = false,
+  }) {
+    final report = WordReport(
+      pairKey: pair.key,
+      mainWord: pair.mainWord,
+      spyWord: pair.spyWord,
+      reason: reason,
+      note: note.trim(),
+      createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      removedFromLibrary: removeFromLibrary,
+    );
+    _reports.insert(0, report);
+    if (_reports.length > _maxStoredReports) {
+      _reports.removeRange(_maxStoredReports, _reports.length);
+    }
+    _persistReports();
+    if (removeFromLibrary) {
+      removeLibraryPair(pair.id);
+    } else {
+      notifyListeners();
+    }
+    return report;
+  }
+
+  Future<void> _loadReportsFromDisk() async {
     _prefs ??= await SharedPreferences.getInstance();
-    final encoded = jsonEncode(_customPacks
-        .map((pack) => {
-              'id': pack.id,
-              'name': pack.name,
-              'createdAt': pack.createdAt,
-              'updatedAt': pack.updatedAt,
-              'pairs': pack.pairs
-                  .map((p) => {
-                        'id': p.id,
-                        'mainWord': p.mainWord,
-                        'spyWord': p.spyWord,
-                        'packId': p.packId,
-                      })
-                  .toList(),
-            })
-        .toList());
-    await _prefs!.setString(_customPacksPrefsKey, encoded);
+    final raw = _prefs!.getString(_wordReportsPrefsKey);
+    if (raw == null) return;
+    try {
+      _reports
+        ..clear()
+        ..addAll((jsonDecode(raw) as List<dynamic>)
+            .map((e) => WordReport.fromJson(e as Map<String, dynamic>)));
+    } catch (_) {}
+  }
+
+  Future<void> _persistReports() {
+    final payload = jsonEncode(_reports.map((r) => r.toJson()).toList());
+    _enqueueWrite((p) => p.setString(_wordReportsPrefsKey, payload));
+    return _saveChain;
+  }
+
+  // ---------------------------------------------------------------
+  // Aktif Oyun Kaydı (anlık görüntü)
+  // ---------------------------------------------------------------
+  void _saveActiveGame() {
+    String? payload;
+    try {
+      final e = _engine;
+      if (e != null) {
+        payload = GameSnapshot(
+          savedAtMs: DateTime.now().millisecondsSinceEpoch,
+          engine: e.toJson(),
+          spyMode: _selectedSpyMode.name,
+          isDiscussionRoundComplete: _isDiscussionRoundComplete,
+          statsRecorded: _currentGameStatsRecorded,
+        ).encode();
+      }
+    } catch (_) {
+      return;
+    }
+    _enqueueWrite((p) async {
+      if (payload == null) {
+        await p.remove(_activeGamePrefsKey);
+      } else {
+        await p.setString(_activeGamePrefsKey, payload);
+      }
+    });
+  }
+
+  void _commit() {
+    notifyListeners();
+    _saveActiveGame();
+  }
+
+  Future<void> _loadActiveGameFromDisk() async {
+    _prefs ??= await SharedPreferences.getInstance();
+    final raw = _prefs!.getString(_activeGamePrefsKey);
+    if (raw == null) return;
+    final snap = GameSnapshot.tryDecode(raw);
+    if (snap == null) {
+      _enqueueWrite((p) => p.remove(_activeGamePrefsKey));
+      return;
+    }
+    _pendingSnapshot = snap;
+    notifyListeners();
+  }
+
+  bool get hasSavedGame => _pendingSnapshot != null;
+  int get savedGameRound => _pendingSnapshot?.roundNumber ?? 0;
+  List<String> get savedGamePlayerNames => _pendingSnapshot?.playerNames ?? const [];
+
+  Future<bool> resumeSavedGame() async {
+    await _initFuture;
+    final snap = _pendingSnapshot;
+    if (snap == null) return false;
+    try {
+      final engine = GameEngine.fromJson(snap.engine, _library.pairs);
+      _engine = engine;
+      _players
+        ..clear()
+        ..addAll(engine.players);
+      _settings = engine.getState().settings;
+      _selectedSpyMode = SpyMode.values.byName(snap.spyMode);
+      _isDiscussionRoundComplete = snap.isDiscussionRoundComplete;
+      _currentGameStatsRecorded = snap.statsRecorded;
+      _pendingSnapshot = null;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      await discardSavedGame();
+      return false;
+    }
+  }
+
+  Future<void> discardSavedGame() async {
+    _pendingSnapshot = null;
+    _enqueueWrite((p) => p.remove(_activeGamePrefsKey));
+    await _saveChain;
+    notifyListeners();
   }
 
   // ---------------------------------------------------------------
@@ -397,113 +542,104 @@ class GameProvider extends ChangeNotifier {
     if (_players.length < minPlayers) {
       return 'Oyun en az $minPlayers oyuncu gerektirir.';
     }
-    if (_selectedPackIds.isEmpty) {
-      return 'En az bir kelime paketi seçmelisiniz.';
+    if (_library.length == 0) {
+      return 'Kelime kütüphanesi boş. Kütüphaneye en az bir çift ekleyin.';
     }
     _settings = GameSettings(
       playerCount: _players.length,
-      selectedPackIds: _selectedPackIds.toList(),
       spyMode: _selectedSpyMode,
       spyCount: selectedSpyCount,
     );
-    _engine = GameEngine(_players, _settings!, _buildPool());
+    _engine = GameEngine(_players, _settings!, _library.pairs);
     _isDiscussionRoundComplete = false;
     _currentGameStatsRecorded = false;
-    notifyListeners();
+    _pendingSnapshot = null;
+    _commit();
     return null;
-  }
-
-  List<WordPair> _buildPool() {
-    return buildUnifiedWordPool(allPacks, _selectedPackIds.toList());
   }
 
   RoundState startNewRound() {
     _isDiscussionRoundComplete = false;
     final round = _engine!.startNewRound(spyMode: _selectedSpyMode);
-    notifyListeners();
+    _commit();
     return round;
   }
 
-  /// 10. turdan sonra devam ederken skorları ve kullanılmış kelimeleri sıfırlamadan yeni tur başlatır.
   String? continueNextRound() {
     if (_engine == null) return 'Aktif oyun bulunamadı.';
     try {
       _isDiscussionRoundComplete = false;
       _engine!.startNewRound(spyMode: _selectedSpyMode);
-      notifyListeners();
+      _commit();
       return null;
     } catch (_) {
-      return 'Seçili paketlerdeki tüm kelimeler tüketildi. Yeni kelime paketi ekleyip devam edebilirsiniz.';
+      return 'Kütüphanedeki tüm kelimeler tüketildi. Yeni kelime çifti ekleyip devam edebilirsiniz.';
     }
   }
 
   void confirmCardViewed(String playerId) {
     _engine!.confirmCardViewed(playerId);
-    notifyListeners();
+    _commit();
   }
 
-  /// Sıralı konuşma modunda sırayı ilerletir; son konuşmacı bitince butonları açar.
   void advanceDiscussionTurn() {
     final round = currentRound;
     if (round == null || _engine == null) return;
 
     if (round.currentTurnIndex >= round.activeOrder.length - 1) {
       _isDiscussionRoundComplete = true;
-      notifyListeners();
+      _commit();
     } else {
       _engine!.advanceDiscussionTurn();
-      notifyListeners();
+      _commit();
     }
   }
 
-  /// 1 Tur Daha Konuş: konuşma sırasını başa sarar.
   void restartDiscussionTurn() {
     final round = currentRound;
     if (round == null) return;
     round.currentTurnIndex = 0;
     _isDiscussionRoundComplete = false;
-    notifyListeners();
+    _commit();
   }
 
-  /// Oylamaya Geç: tartışmayı bitirip VOTING fazına geçirir.
   void proceedToVoting() {
     if (_engine == null) return;
     _isDiscussionRoundComplete = false;
     _engine!.proceedToVoting();
-    notifyListeners();
+    _commit();
   }
 
-  /// Kart dağıtımı sırasında kelimeleri/rolleri yeniden dağıtır.
   void rerollCurrentRoundWords() {
     if (_engine == null) return;
     _engine!.rerollCurrentRoundWords(spyMode: _selectedSpyMode);
-    notifyListeners();
+    _commit();
   }
 
   void submitVote(String voterId, String votedPlayerId) {
     engine?.submitVote(voterId, votedPlayerId);
-    notifyListeners();
+    _commit();
   }
 
   void resolveVotingResult() {
     engine?.resolveVotingResult();
-    notifyListeners();
+    _commit();
   }
 
   void resolveReveal() {
     _engine!.resolveReveal();
-    notifyListeners();
+    _commit();
   }
 
   void submitWhiteCardGuess(String playerId, String guessedWord) {
     _engine!.submitWhiteCardGuess(playerId, guessedWord);
-    notifyListeners();
+    _commit();
   }
 
   void finishRound() {
     _engine!.finishRound();
     _isDiscussionRoundComplete = false;
-    notifyListeners();
+    _commit();
   }
 
   List<Player> playersByScoreDesc() {
@@ -520,7 +656,7 @@ class GameProvider extends ChangeNotifier {
     for (final p in _players) {
       p.score = 0;
     }
-    notifyListeners();
+    _commit();
   }
 
   void addPlayerMidGame(String name) {
@@ -529,14 +665,14 @@ class GameProvider extends ChangeNotifier {
 
     final player = _engine!.addPlayerMidGame(trimmed);
     _players.add(player);
-    notifyListeners();
+    _commit();
   }
 
   void removePlayerMidGame(String playerId) {
     try {
       _engine?.removePlayerMidGame(playerId);
       _players.removeWhere((p) => p.id == playerId);
-      notifyListeners();
+      _commit();
     } catch (e) {
       rethrow;
     }

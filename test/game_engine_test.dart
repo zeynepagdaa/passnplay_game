@@ -14,7 +14,7 @@ import 'package:casus_oyunu/engine/word_selection.dart';
 import 'package:casus_oyunu/models/card_assignment.dart';
 import 'package:casus_oyunu/models/game_state.dart';
 import 'package:casus_oyunu/models/player.dart';
-import 'package:casus_oyunu/models/word_pack.dart';
+import 'package:casus_oyunu/models/word_pair.dart';
 
 // ---------------------------------------------------------------------
 // Yardımcılar
@@ -36,7 +36,7 @@ class Env {
 }
 
 List<WordPair> _pool([int n = 30]) =>
-    List.generate(n, (i) => createWordPair('Ana$i', 'Yan$i', 'test'));
+    List.generate(n, (i) => createWordPair('Ana$i', 'Yan$i'));
 
 Env newGame({
   int n = 5,
@@ -51,7 +51,6 @@ Env newGame({
       playerCount: n,
       spyMode: mode,
       spyCount: spyCount,
-      selectedPackIds: const ['test'],
     ),
     pool ?? _pool(),
   );
@@ -253,22 +252,8 @@ void main() {
       expect(() => pickNextWordPair([], <String>{}), throwsStateError);
     });
 
-    test('Birleşik havuz sadece seçili paketleri içerir', () {
-      WordPack pack(String id, int n) => WordPack(
-            id: id,
-            name: id,
-            isCustom: true,
-            isEditable: true,
-            createdAt: 0,
-            updatedAt: 0,
-            pairs: List.generate(n, (i) => createWordPair('A$id$i', 'B$id$i', id)),
-          );
-      final pool = buildUnifiedWordPool([pack('x', 2), pack('y', 3)], ['y']);
-      expect(pool.length, equals(3));
-    });
-
     test('Ana ve siyah kelime aynı olamaz', () {
-      expect(() => createWordPair('Çay', 'çay', 'p'), throwsArgumentError);
+      expect(() => createWordPair('Çay', 'çay'), throwsArgumentError);
     });
   });
 
@@ -285,7 +270,7 @@ void main() {
       final env = newGame(
         n: 5,
         mode: SpyMode.whiteOnly,
-        pool: [createWordPair('Işık', 'Lamba', 'test')],
+        pool: [createWordPair('Işık', 'Lamba')],
       );
       toVoting(env);
       final white = env.idsOf(CardType.white).first;

@@ -1,5 +1,5 @@
 import 'card_assignment.dart';
-import 'word_pack.dart';
+import 'word_pair.dart';
 
 enum SpyMode { blackOnly, whiteOnly, mixed }
 
@@ -17,12 +17,31 @@ class WhiteCardGuess {
     required this.guessedWord,
     required this.isCorrect,
   });
+
+  Map<String, dynamic> toJson() => {
+      'playerId': playerId,
+      'guessedWord': guessedWord,
+      'isCorrect': isCorrect,
+    };
+
+factory WhiteCardGuess.fromJson(Map<String, dynamic> json) => WhiteCardGuess(
+      playerId: json['playerId'] as String,
+      guessedWord: json['guessedWord'] as String,
+      isCorrect: json['isCorrect'] as bool,
+    );
 }
 
 class SpyCount {
   final int black;
   final int white;
   const SpyCount({required this.black, required this.white});
+
+  Map<String, dynamic> toJson() => {'black': black, 'white': white};
+
+factory SpyCount.fromJson(Map<String, dynamic> json) => SpyCount(
+      black: (json['black'] as num).toInt(),
+      white: (json['white'] as num).toInt(),
+    );
 }
 
 class RoundState {
@@ -68,24 +87,90 @@ class RoundState {
   })  : votes = votes ?? {},
         eliminatedPlayerIds = eliminatedPlayerIds ?? [],
         voteCandidates = voteCandidates ?? [];
+
+
+
+      Map<String, dynamic> toJson() => {
+        'roundNumber': roundNumber,
+        'wordPair': wordPair.toJson(),
+        'assignments': assignments.map((a) => a.toJson()).toList(),
+        'turnOrder': turnOrder,
+        'activeOrder': activeOrder,
+        'currentTurnIndex': currentTurnIndex,
+        'phase': phase.name,
+        'spyCount': spyCount.toJson(),
+        'votes': votes,
+        'eliminatedPlayerId': eliminatedPlayerId,
+        'eliminatedPlayerIds': eliminatedPlayerIds,
+        'winner': winner?.name,
+        'whiteCardGuess': whiteCardGuess?.toJson(),
+        'isDiscussionRoundComplete': isDiscussionRoundComplete,
+        'tieRevoteCount': tieRevoteCount,
+        'voteCandidates': voteCandidates,
+      };
+
+  factory RoundState.fromJson(Map<String, dynamic> json) {
+    List<String> strings(String key) =>
+        (json[key] as List<dynamic>?)?.map((e) => e as String).toList() ?? [];
+    final winnerName = json['winner'] as String?;
+    final guess = json['whiteCardGuess'];
+    return RoundState(
+      roundNumber: (json['roundNumber'] as num).toInt(),
+      wordPair: WordPair.fromJson(json['wordPair'] as Map<String, dynamic>),
+      assignments: (json['assignments'] as List<dynamic>)
+          .map((e) => CardAssignment.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      turnOrder: strings('turnOrder'),
+      activeOrder: strings('activeOrder'),
+      currentTurnIndex: (json['currentTurnIndex'] as num).toInt(),
+      phase: RoundPhase.values.byName(json['phase'] as String),
+      spyCount: SpyCount.fromJson(json['spyCount'] as Map<String, dynamic>),
+      votes: (json['votes'] as Map<String, dynamic>)
+          .map((k, v) => MapEntry(k, v as String)),
+      eliminatedPlayerId: json['eliminatedPlayerId'] as String?,
+      eliminatedPlayerIds: strings('eliminatedPlayerIds'),
+      winner: winnerName == null ? null : RoundWinner.values.byName(winnerName),
+      whiteCardGuess: guess == null
+          ? null
+          : WhiteCardGuess.fromJson(guess as Map<String, dynamic>),
+      isDiscussionRoundComplete:
+          (json['isDiscussionRoundComplete'] as bool?) ?? false,
+      tieRevoteCount: (json['tieRevoteCount'] as num?)?.toInt() ?? 0,
+      voteCandidates: strings('voteCandidates'),
+    );
+  }
 }
 
 class GameSettings {
   final int playerCount;
-  final double maxSpyRatio; // varsayılan 0.30
+  final double maxSpyRatio;
   final bool allowMixedMode;
-  final SpyMode spyMode; // varsayılan SpyMode.blackOnly
-  final int spyCount; // seçilen casus sayısı (1..%30 üst sınırı); varsayılan 1
-  final List<String> selectedPackIds; // dahili + kullanıcı paketlerinden seçilenler
+  final SpyMode spyMode;
+  final int spyCount;
 
   const GameSettings({
     required this.playerCount,
-    this.maxSpyRatio = 0.3,
+    this.maxSpyRatio = 0.30,
     this.allowMixedMode = true,
-    this.spyMode = SpyMode.blackOnly,
+    required this.spyMode,
     this.spyCount = 1,
-    required this.selectedPackIds,
   });
+
+  Map<String, dynamic> toJson() => {
+        'playerCount': playerCount,
+        'maxSpyRatio': maxSpyRatio,
+        'allowMixedMode': allowMixedMode,
+        'spyMode': spyMode.name,
+        'spyCount': spyCount,
+      };
+
+  factory GameSettings.fromJson(Map<String, dynamic> json) => GameSettings(
+        playerCount: (json['playerCount'] as num).toInt(),
+        maxSpyRatio: (json['maxSpyRatio'] as num?)?.toDouble() ?? 0.30,
+        allowMixedMode: (json['allowMixedMode'] as bool?) ?? true,
+        spyMode: SpyMode.values.byName(json['spyMode'] as String),
+        spyCount: (json['spyCount'] as num?)?.toInt() ?? 1,
+      );
 }
 
 enum GameStatus { setup, inProgress, finished }
