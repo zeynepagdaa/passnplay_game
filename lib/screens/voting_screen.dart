@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../state/game_provider.dart';
 import '../widgets/rules_drawer.dart';
@@ -16,18 +15,19 @@ class _VotingScreenState extends State<VotingScreen> {
   String? _selectedVoterId;
 
   void _castVote(BuildContext context, GameProvider provider, String targetId) {
-  if (_selectedVoterId == null) return;
-  
-  // Doğrudan provider içindeki yeni metodu çağırıyoruz
-  provider.submitVote(_selectedVoterId!, targetId); 
+    if (_selectedVoterId == null) return;
 
-  setState(() {
-    _selectedVoterId = null; 
-  });
-}
+    provider.submitVote(_selectedVoterId!, targetId);
+
+    setState(() {
+      _selectedVoterId = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GameProvider>();
+    final theme = Theme.of(context);
     final round = provider.currentRound;
 
     if (round == null) {
@@ -35,7 +35,8 @@ class _VotingScreenState extends State<VotingScreen> {
     }
 
     final activePlayerIds = round.activeOrder;
-    final players = provider.players.where((p) => activePlayerIds.contains(p.id)).toList();
+    final players =
+        provider.players.where((p) => activePlayerIds.contains(p.id)).toList();
     final votes = round.votes;
     final allVoted = votes.length == activePlayerIds.length;
 
@@ -50,7 +51,10 @@ class _VotingScreenState extends State<VotingScreen> {
       backgroundColor: const Color(0xFF1A1A24),
       drawer: const RulesDrawer(),
       appBar: AppBar(
-        title: Text('OYLAMA', style: GoogleFonts.bungee()),
+        title: const Text(
+          'OYLAMA',
+          style: TextStyle(fontFamily: 'Bungee'),
+        ),
         centerTitle: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -60,7 +64,7 @@ class _VotingScreenState extends State<VotingScreen> {
                 icon: const Icon(Icons.arrow_back_ios_new_rounded),
                 onPressed: () => setState(() => _selectedVoterId = null),
               )
-            : null, 
+            : null,
       ),
       body: SafeArea(
         child: Padding(
@@ -68,11 +72,14 @@ class _VotingScreenState extends State<VotingScreen> {
           child: Column(
             children: [
               Text(
-                allVoted 
-                    ? "OYLAMA TAMAMLANDI" 
-                    : (_selectedVoterId == null ? "KİM OY VERİYOR?" : "KİMİ ELİYORSUN?"),
-                style: GoogleFonts.bungee(
-                  color: Theme.of(context).colorScheme.primary,
+                allVoted
+                    ? 'OYLAMA TAMAMLANDI'
+                    : (_selectedVoterId == null
+                        ? 'KİM OY VERİYOR?'
+                        : 'KİMİ ELİYORSUN?'),
+                style: TextStyle(
+                  fontFamily: 'Bungee',
+                  color: theme.colorScheme.primary,
                   fontSize: 22,
                 ),
                 textAlign: TextAlign.center,
@@ -80,28 +87,30 @@ class _VotingScreenState extends State<VotingScreen> {
               const SizedBox(height: 8),
               Text(
                 allVoted
-                    ? "Sonuçları görmek için devam et"
-                    : (_selectedVoterId == null ? "Listeden kendi ismini seç" : "Kendine oy veremezsin"),
+                    ? 'Sonuçları görmek için devam et'
+                    : (_selectedVoterId == null
+                        ? 'Listeden kendi ismini seç'
+                        : 'Kendine oy veremezsin'),
                 style: const TextStyle(color: Colors.white70, fontSize: 14),
               ),
               const SizedBox(height: 24),
-              
+
               if (isRevote) ...[
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.12),
+                    color: theme.colorScheme.tertiary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.6),
+                      color: theme.colorScheme.tertiary.withValues(alpha: 0.6),
                     ),
                   ),
                   child: Text(
                     'EŞİT OY! Yeniden oylama: ${targets.map((p) => p.name).join(', ')}',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.tertiary,
+                      color: theme.colorScheme.tertiary,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -116,28 +125,37 @@ class _VotingScreenState extends State<VotingScreen> {
                     crossAxisCount: 2,
                     crossAxisSpacing: 16,
                     mainAxisSpacing: 16,
-                    childAspectRatio: 1.0, 
+                    childAspectRatio: 1.0,
                   ),
-                  itemCount: _selectedVoterId == null ? players.length : targets.length,
+                  itemCount:
+                      _selectedVoterId == null ? players.length : targets.length,
                   itemBuilder: (context, index) {
-                    final player = (_selectedVoterId == null ? players : targets)[index];
-                    
+                    final player =
+                        (_selectedVoterId == null ? players : targets)[index];
+
                     if (_selectedVoterId == null) {
                       // STAGE 1: SEÇMEN SEÇİMİ
                       final hasVoted = votes.containsKey(player.id);
                       return _VoteCard(
                         name: player.name,
-                        icon: hasVoted ? Icons.check_circle_rounded : Icons.how_to_vote_rounded,
-                        color: hasVoted ? Colors.greenAccent : Theme.of(context).colorScheme.primary,
+                        icon: hasVoted
+                            ? Icons.check_circle_rounded
+                            : Icons.how_to_vote_rounded,
+                        color: hasVoted
+                            ? Colors.greenAccent
+                            : theme.colorScheme.primary,
                         isDisabled: hasVoted, // Zaten oy verdiyse tıklanamaz
-                        onTap: () => setState(() => _selectedVoterId = player.id),
+                        onTap: () =>
+                            setState(() => _selectedVoterId = player.id),
                       );
                     } else {
                       // STAGE 2: KİME OY VERİLDİĞİ (HEDEF SEÇİMİ)
                       final isSelf = player.id == _selectedVoterId;
                       return _VoteCard(
                         name: player.name,
-                        icon: isSelf ? Icons.block_rounded : Icons.person_remove_rounded,
+                        icon: isSelf
+                            ? Icons.block_rounded
+                            : Icons.person_remove_rounded,
                         color: isSelf ? Colors.white24 : Colors.pinkAccent,
                         isDisabled: isSelf, // Kendine oy veremez
                         onTap: () => _castVote(context, provider, player.id),
@@ -146,16 +164,16 @@ class _VotingScreenState extends State<VotingScreen> {
                   },
                 ),
               ),
-              
+
               const SizedBox(height: 16),
-              
+
               // SONUÇLARI GÖR Butonu (Sadece herkes oy verdiğinde çıkar)
               if (allVoted)
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.error,
+                      backgroundColor: theme.colorScheme.error,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       shape: RoundedRectangleBorder(
@@ -163,12 +181,15 @@ class _VotingScreenState extends State<VotingScreen> {
                       ),
                       elevation: 0,
                     ),
-                     onPressed: () {
+                    onPressed: () {
                       provider.resolveVotingResult();
                     },
-                    child: Text(
+                    child: const Text(
                       'SONUÇLARI GÖR',
-                      style: GoogleFonts.bungee(fontSize: 16),
+                      style: TextStyle(
+                        fontFamily: 'Bungee',
+                        fontSize: 16,
+                      ),
                     ),
                   ),
                 ),
@@ -209,13 +230,15 @@ class _VoteCard extends StatelessWidget {
             color: isDisabled ? Colors.white12 : color.withValues(alpha: 0.5),
             width: isDisabled ? 1 : 2,
           ),
-          boxShadow: isDisabled ? [] : [
-            BoxShadow(
-              color: color.withValues(alpha: 0.15),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            )
-          ],
+          boxShadow: isDisabled
+              ? []
+              : [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.15),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  )
+                ],
         ),
         child: Center(
           child: Column(
@@ -225,7 +248,8 @@ class _VoteCard extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 name,
-                style: GoogleFonts.bungee(
+                style: TextStyle(
+                  fontFamily: 'Bungee',
                   color: isDisabled ? Colors.white24 : Colors.white,
                   fontSize: 14,
                 ),

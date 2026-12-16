@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../state/game_provider.dart';
 
@@ -29,8 +28,10 @@ class _WhiteGuessScreenState extends State<WhiteGuessScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GameProvider>();
+    final theme = Theme.of(context);
     final round = provider.currentRound!;
-    final guesser = provider.players.firstWhere((p) => p.id == round.eliminatedPlayerId);
+    final guesser =
+        provider.players.firstWhere((p) => p.id == round.eliminatedPlayerId);
 
     return Scaffold(
       appBar: AppBar(
@@ -45,12 +46,13 @@ class _WhiteGuessScreenState extends State<WhiteGuessScreen> {
               const Spacer(),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
+                  color: theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: Theme.of(context).colorScheme.secondary,
+                    color: theme.colorScheme.secondary,
                     width: 2,
                   ),
                 ),
@@ -61,7 +63,8 @@ class _WhiteGuessScreenState extends State<WhiteGuessScreen> {
                       width: 76,
                       height: 76,
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.15),
+                        color: theme.colorScheme.secondary
+                            .withValues(alpha: 0.15),
                         shape: BoxShape.circle,
                       ),
                       child: const Center(
@@ -71,7 +74,8 @@ class _WhiteGuessScreenState extends State<WhiteGuessScreen> {
                     const SizedBox(height: 18),
                     Text(
                       '${guesser.name}, yakalandın!',
-                      style: GoogleFonts.bungee(
+                      style: const TextStyle(
+                        fontFamily: 'Bungee',
                         fontSize: 22,
                         color: Colors.white,
                       ),
@@ -89,22 +93,29 @@ class _WhiteGuessScreenState extends State<WhiteGuessScreen> {
                     ),
                     const SizedBox(height: 24),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 4),
                       decoration: BoxDecoration(
                         color: const Color(0xFF1A1A24),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.4)),
+                        border: Border.all(
+                          color: theme.colorScheme.secondary
+                              .withValues(alpha: 0.4),
+                        ),
                       ),
                       child: TextField(
                         controller: _controller,
                         textAlign: TextAlign.center,
-                        style: GoogleFonts.bungee(
+                        textInputAction: TextInputAction.done,
+                        style: TextStyle(
+                          fontFamily: 'Bungee',
                           fontSize: 20,
-                          color: Theme.of(context).colorScheme.secondary,
+                          color: theme.colorScheme.secondary,
                         ),
                         decoration: const InputDecoration(
                           hintText: 'Tahminini yaz...',
-                          hintStyle: TextStyle(color: Colors.white30, fontSize: 16),
+                          hintStyle:
+                              TextStyle(color: Colors.white30, fontSize: 16),
                           border: InputBorder.none,
                         ),
                         onSubmitted: (_) => _submitGuess(provider, guesser.id),
@@ -118,7 +129,7 @@ class _WhiteGuessScreenState extends State<WhiteGuessScreen> {
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.secondary,
+                    backgroundColor: theme.colorScheme.secondary,
                     foregroundColor: Colors.black,
                     padding: const EdgeInsets.symmetric(vertical: 18),
                     shape: RoundedRectangleBorder(
@@ -127,9 +138,12 @@ class _WhiteGuessScreenState extends State<WhiteGuessScreen> {
                     elevation: 0,
                   ),
                   onPressed: () => _submitGuess(provider, guesser.id),
-                  child: Text(
+                  child: const Text(
                     'TAHMİNİMİ ONAYLA',
-                    style: GoogleFonts.bungee(fontSize: 16),
+                    style: TextStyle(
+                      fontFamily: 'Bungee',
+                      fontSize: 16,
+                    ),
                   ),
                 ),
               ),

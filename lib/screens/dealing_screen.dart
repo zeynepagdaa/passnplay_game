@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../state/game_provider.dart';
 import '../widgets/rules_drawer.dart';
@@ -13,9 +12,34 @@ class DealingScreen extends StatefulWidget {
   State<DealingScreen> createState() => _DealingScreenState();
 }
 
-class _DealingScreenState extends State<DealingScreen> {
+class _DealingScreenState extends State<DealingScreen>
+    with WidgetsBindingObserver {
   bool _isCardRevealed = false;
   String? _lastPlayerId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Ekran kilitlendiğinde, bildirim paneli açıldığında veya uygulama arka plana
+    // geçtiğinde açık kalan kartı gizleyerek rol sızıntısını önler.
+    if (_isCardRevealed &&
+        (state == AppLifecycleState.inactive ||
+            state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden)) {
+      setState(() => _isCardRevealed = false);
+    }
+  }
 
   void _skipCard(BuildContext context, GameProvider provider) {
     final theme = Theme.of(context);
@@ -34,7 +58,7 @@ class _DealingScreenState extends State<DealingScreen> {
     } catch (_) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Seçili paketlerde yeni kelime kalmadı.'),
+          content: const Text('Kelime kütüphanesinde yeni kelime kalmadı.'),
           backgroundColor: theme.colorScheme.secondary,
           duration: const Duration(seconds: 2),
         ),
@@ -55,7 +79,8 @@ class _DealingScreenState extends State<DealingScreen> {
     }
 
     final player = provider.players.firstWhere((p) => p.id == playerId);
-    final assignment = round.assignments.firstWhere((a) => a.playerId == playerId);
+    final assignment =
+        round.assignments.firstWhere((a) => a.playerId == playerId);
 
     return Scaffold(
       drawer: const RulesDrawer(),
@@ -98,11 +123,12 @@ class _DealingScreenState extends State<DealingScreen> {
                     color: theme.colorScheme.tertiary,
                     size: 24,
                   ),
-                  label: Text(
+                  label: const Text(
                     'KARTI ATLA',
-                    style: GoogleFonts.bungee(
-                      color: theme.colorScheme.tertiary,
+                    style: TextStyle(
+                      fontFamily: 'Bungee',
                       fontSize: 14,
+                      color: Colors.white,
                     ),
                   ),
                   onPressed: () => _skipCard(context, provider),
@@ -116,14 +142,15 @@ class _DealingScreenState extends State<DealingScreen> {
   }
 
   Widget _buildHandoffView(BuildContext context, String playerName) {
+    final theme = Theme.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.4),
+          color: theme.colorScheme.secondary.withValues(alpha: 0.4),
           width: 1.5,
         ),
         boxShadow: [
@@ -141,14 +168,14 @@ class _DealingScreenState extends State<DealingScreen> {
             width: 80,
             height: 80,
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.15),
+              color: theme.colorScheme.secondary.withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
             child: Center(
               child: Icon(
                 Icons.phone_android_rounded,
                 size: 42,
-                color: Theme.of(context).colorScheme.secondary,
+                color: theme.colorScheme.secondary,
               ),
             ),
           ),
@@ -165,7 +192,8 @@ class _DealingScreenState extends State<DealingScreen> {
           const SizedBox(height: 6),
           Text(
             playerName,
-            style: GoogleFonts.bungee(
+            style: const TextStyle(
+              fontFamily: 'Bungee',
               fontSize: 26,
               color: Colors.white,
             ),
@@ -186,7 +214,7 @@ class _DealingScreenState extends State<DealingScreen> {
             width: double.infinity,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.secondary,
+                backgroundColor: theme.colorScheme.secondary,
                 foregroundColor: Colors.black,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
@@ -197,7 +225,11 @@ class _DealingScreenState extends State<DealingScreen> {
               onPressed: () => setState(() => _isCardRevealed = true),
               child: Text(
                 'BEN $playerName, HAZIRIM',
-                style: GoogleFonts.bungee(fontSize: 15),
+                style: const TextStyle(
+                  fontFamily: 'Bungee',
+                  fontSize: 15,
+                  color: Colors.white,
+                ),
               ),
             ),
           ),

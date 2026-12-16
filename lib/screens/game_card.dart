@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class GameCard extends StatelessWidget {
   final String playerName;
@@ -15,18 +14,19 @@ class GameCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isWhiteCard = word == null;
     final displayWord = isWhiteCard ? 'BEYAZ KART' : word!;
 
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: isWhiteCard
-              ? Theme.of(context).colorScheme.error
-              : Theme.of(context).colorScheme.primary,
+              ? theme.colorScheme.error
+              : theme.colorScheme.primary,
           width: 2,
         ),
         boxShadow: [
@@ -57,18 +57,19 @@ class GameCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                 color: isWhiteCard
-                    ? Theme.of(context).colorScheme.error.withValues(alpha: 0.5)
-                    : Theme.of(context).colorScheme.primary.withValues(alpha: 0.5),
+                    ? theme.colorScheme.error.withValues(alpha: 0.5)
+                    : theme.colorScheme.primary.withValues(alpha: 0.5),
               ),
             ),
             child: Text(
               displayWord,
               textAlign: TextAlign.center,
-              style: GoogleFonts.bungee(
+              style: TextStyle(
+                fontFamily: 'Bungee',
                 fontSize: 28,
                 color: isWhiteCard
-                    ? Theme.of(context).colorScheme.error
-                    : Theme.of(context).colorScheme.secondary,
+                    ? theme.colorScheme.error
+                    : theme.colorScheme.secondary,
                 letterSpacing: 1.5,
               ),
             ),
@@ -81,7 +82,7 @@ class GameCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 14,
-              color: Theme.of(context).colorScheme.error,
+              color: theme.colorScheme.error,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -90,7 +91,7 @@ class GameCard extends StatelessWidget {
             width: double.infinity,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
+                backgroundColor: theme.colorScheme.primary,
                 foregroundColor: Colors.black,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
@@ -99,9 +100,12 @@ class GameCard extends StatelessWidget {
                 elevation: 0,
               ),
               onPressed: onConfirm,
-              child: Text(
+              child: const Text(
                 'ANLADIM, GİZLE',
-                style: GoogleFonts.bungee(fontSize: 16),
+                style: TextStyle(
+                  fontFamily: 'Bungee',
+                  fontSize: 16,
+                ),
               ),
             ),
           ),

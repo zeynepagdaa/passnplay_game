@@ -1,5 +1,5 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import 'screens/setup_screen.dart';
@@ -8,6 +8,17 @@ import 'widgets/resume_gate.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    debugPrint('FlutterError: ${details.exceptionAsString()}');
+  };
+
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    debugPrint('Unhandled error: $error\n$stack');
+    return true;
+  };
+
   runApp(
     MultiProvider(
       providers: [
@@ -34,6 +45,7 @@ class PassNPlayApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: 'Outfit',
         scaffoldBackgroundColor: bgColor,
         primaryColor: actionCyan,
         colorScheme: const ColorScheme.dark(
@@ -43,42 +55,49 @@ class PassNPlayApp extends StatelessWidget {
           tertiary: accentYellow,  // Vurgu ve Sayaçlar
           surface: surfaceColor,   // Kart / Drawer zemini
         ),
-        appBarTheme: AppBarTheme(
+        appBarTheme: const AppBarTheme(
           backgroundColor: Colors.transparent,
           elevation: 0,
           centerTitle: true,
-          titleTextStyle: GoogleFonts.fredoka(
+          titleTextStyle: TextStyle(
+            fontFamily: 'Fredoka',
             color: Colors.white,
             fontSize: 24,
             fontWeight: FontWeight.w600,
           ),
         ),
-        textTheme: TextTheme(
-          displayMedium: GoogleFonts.fredoka(
+        textTheme: const TextTheme(
+          displayMedium: TextStyle(
+            fontFamily: 'Fredoka',
             color: Colors.white,
             fontSize: 36,
             fontWeight: FontWeight.bold,
           ),
-          headlineLarge: GoogleFonts.fredoka(
+          headlineLarge: TextStyle(
+            fontFamily: 'Fredoka',
             color: Colors.white,
             fontSize: 30,
             fontWeight: FontWeight.bold,
           ),
-          headlineMedium: GoogleFonts.fredoka(
+          headlineMedium: TextStyle(
+            fontFamily: 'Fredoka',
             color: Colors.white,
             fontSize: 24,
             fontWeight: FontWeight.w600,
           ),
-          titleLarge: GoogleFonts.fredoka(
+          titleLarge: TextStyle(
+            fontFamily: 'Fredoka',
             color: Colors.white,
             fontSize: 20,
             fontWeight: FontWeight.w600,
           ),
-          bodyLarge: GoogleFonts.outfit(
+          bodyLarge: TextStyle(
+            fontFamily: 'Outfit',
             color: Colors.white,
             fontSize: 18,
           ),
-          bodyMedium: GoogleFonts.outfit(
+          bodyMedium: TextStyle(
+            fontFamily: 'Outfit',
             color: Colors.white70,
             fontSize: 16,
           ),
@@ -87,7 +106,8 @@ class PassNPlayApp extends StatelessWidget {
           style: ElevatedButton.styleFrom(
             backgroundColor: actionCyan,
             foregroundColor: bgColor,
-            textStyle: GoogleFonts.fredoka(
+            textStyle: const TextStyle(
+              fontFamily: 'Fredoka',
               fontSize: 18,
               fontWeight: FontWeight.w600,
             ),

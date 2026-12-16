@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../models/card_assignment.dart';
 import '../state/game_provider.dart';
@@ -12,28 +11,31 @@ class RevealScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GameProvider>();
+    final theme = Theme.of(context);
     final round = provider.currentRound!;
     final eliminatedId = round.eliminatedPlayerId!;
     final eliminated = provider.players.firstWhere((p) => p.id == eliminatedId);
-    final assignment = round.assignments.firstWhere((a) => a.playerId == eliminatedId);
+    final assignment =
+        round.assignments.firstWhere((a) => a.playerId == eliminatedId);
 
-    final (roleTitle, roleDesc, accentColor, emoji) = switch (assignment.cardType) {
+    final (roleTitle, roleDesc, accentColor, emoji) =
+        switch (assignment.cardType) {
       CardType.main => (
           'MASUM',
           'Yanlış kişi oylandı! Masum bir oyuncu elendi.',
-          Theme.of(context).colorScheme.primary, // Elektrik mavisi
+          theme.colorScheme.primary, // Elektrik mavisi
           '🛡️',
         ),
       CardType.black => (
           'SİYAH KART (CASUS)',
           'Tebrikler! Sahte kelimeye sahip casus açığa çıktı.',
-          Theme.of(context).colorScheme.error, // Fuşya / Kırmızı
+          theme.colorScheme.error, // Fuşya / Kırmızı
           '🕵️',
         ),
       CardType.white => (
           'BEYAZ KART (CASUS)',
           'Kelimesiz casus yakalandı! Şimdi ana kelimeyi tahmin etme hakkı var.',
-          Theme.of(context).colorScheme.secondary, // Neon Sarı
+          theme.colorScheme.secondary, // Neon Sarı
           '⚪',
         ),
     };
@@ -52,9 +54,10 @@ class RevealScreen extends StatelessWidget {
               const Spacer(),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
+                  color: theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: accentColor, width: 2),
                   boxShadow: [
@@ -82,7 +85,8 @@ class RevealScreen extends StatelessWidget {
                     const SizedBox(height: 20),
                     Text(
                       '${eliminated.name} elendi!',
-                      style: GoogleFonts.bungee(
+                      style: const TextStyle(
+                        fontFamily: 'Bungee',
                         fontSize: 24,
                         color: Colors.white,
                       ),
@@ -90,16 +94,18 @@ class RevealScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
                       decoration: BoxDecoration(
                         color: accentColor,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
                         roleTitle,
-                        style: GoogleFonts.bungee(
-                          color: (accentColor == Theme.of(context).colorScheme.secondary ||
-                                  accentColor == Theme.of(context).colorScheme.primary)
+                        style: TextStyle(
+                          fontFamily: 'Bungee',
+                          color: (accentColor == theme.colorScheme.secondary ||
+                                  accentColor == theme.colorScheme.primary)
                               ? Colors.black
                               : Colors.white,
                           fontSize: 14,
@@ -124,7 +130,7 @@ class RevealScreen extends StatelessWidget {
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
+                    backgroundColor: theme.colorScheme.primary,
                     foregroundColor: Colors.black,
                     padding: const EdgeInsets.symmetric(vertical: 18),
                     shape: RoundedRectangleBorder(
@@ -133,9 +139,12 @@ class RevealScreen extends StatelessWidget {
                     elevation: 0,
                   ),
                   onPressed: () => provider.resolveReveal(),
-                  child: Text(
+                  child: const Text(
                     'DEVAM ET',
-                    style: GoogleFonts.bungee(fontSize: 16),
+                    style: TextStyle(
+                      fontFamily: 'Bungee',
+                      fontSize: 16,
+                    ),
                   ),
                 ),
               ),
