@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/screen_security.dart';
 import '../state/game_provider.dart';
 import '../widgets/rules_drawer.dart';
 import 'game_card.dart';
 
 class DealingScreen extends StatefulWidget {
-  const DealingScreen({super.key});
+  final ValueChanged<bool Function()>? onRegisterBackHandler;
+  final ValueChanged<bool Function()>? onUnregisterBackHandler;
+
+  const DealingScreen({
+    super.key,
+    this.onRegisterBackHandler,
+    this.onUnregisterBackHandler,
+  });
 
   @override
   State<DealingScreen> createState() => _DealingScreenState();
@@ -14,6 +22,7 @@ class DealingScreen extends StatefulWidget {
 
 class _DealingScreenState extends State<DealingScreen>
     with WidgetsBindingObserver {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _isCardRevealed = false;
   String? _lastPlayerId;
 
@@ -21,22 +30,33 @@ class _DealingScreenState extends State<DealingScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ScreenSecurity.enable();
+    widget.onRegisterBackHandler?.call(_handleBackPress);
   }
 
   @override
   void dispose() {
+    widget.onUnregisterBackHandler?.call(_handleBackPress);
+    ScreenSecurity.disable();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
+  bool _handleBackPress() {
+    if (!mounted) return false;
+    if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+      _scaffoldKey.currentState?.closeDrawer();
+      return true;
+    }
+    return false;
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Ekran kilitlendiğinde, bildirim paneli açıldığında veya uygulama arka plana
-    // geçtiğinde açık kalan kartı gizleyerek rol sızıntısını önler.
-    if (_isCardRevealed &&
-        (state == AppLifecycleState.inactive ||
-            state == AppLifecycleState.paused ||
-            state == AppLifecycleState.hidden)) {
+    if (!mounted || !_isCardRevealed) return;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       setState(() => _isCardRevealed = false);
     }
   }
@@ -83,6 +103,7 @@ class _DealingScreenState extends State<DealingScreen>
         round.assignments.firstWhere((a) => a.playerId == playerId);
 
     return Scaffold(
+      key: _scaffoldKey,
       drawer: const RulesDrawer(),
       appBar: AppBar(
         title: Text('TUR ${round.roundNumber} • KART DAĞITIMI'),
@@ -123,12 +144,12 @@ class _DealingScreenState extends State<DealingScreen>
                     color: theme.colorScheme.tertiary,
                     size: 24,
                   ),
-                  label: const Text(
+                  label: Text(
                     'KARTI ATLA',
                     style: TextStyle(
                       fontFamily: 'Bungee',
+                      color: theme.colorScheme.tertiary,
                       fontSize: 14,
-                      color: Colors.white,
                     ),
                   ),
                   onPressed: () => _skipCard(context, provider),
@@ -228,7 +249,6 @@ class _DealingScreenState extends State<DealingScreen>
                 style: const TextStyle(
                   fontFamily: 'Bungee',
                   fontSize: 15,
-                  color: Colors.white,
                 ),
               ),
             ),

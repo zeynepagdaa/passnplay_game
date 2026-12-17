@@ -20,6 +20,17 @@ class GameFlowScreen extends StatefulWidget {
 
 class _GameFlowScreenState extends State<GameFlowScreen> {
   bool _redirectingToSetup = false;
+  bool Function()? _activeBackHandler;
+
+  void _registerBackHandler(bool Function() handler) {
+    _activeBackHandler = handler;
+  }
+
+  void _unregisterBackHandler(bool Function() handler) {
+    if (_activeBackHandler == handler) {
+      _activeBackHandler = null;
+    }
+  }
 
   Future<void> _confirmExitGame(
     BuildContext context,
@@ -95,10 +106,18 @@ class _GameFlowScreenState extends State<GameFlowScreen> {
       currentScreen = const _InitialRoundStartView();
     } else {
       currentScreen = switch (round.phase) {
-        RoundPhase.dealing => const DealingScreen(key: ValueKey('dealing')),
+        RoundPhase.dealing => DealingScreen(
+            key: const ValueKey('dealing'),
+            onRegisterBackHandler: _registerBackHandler,
+            onUnregisterBackHandler: _unregisterBackHandler,
+          ),
         RoundPhase.discussion =>
           const DiscussionScreen(key: ValueKey('discussion')),
-        RoundPhase.voting => const VotingScreen(key: ValueKey('voting')),
+        RoundPhase.voting => VotingScreen(
+            key: const ValueKey('voting'),
+            onRegisterBackHandler: _registerBackHandler,
+            onUnregisterBackHandler: _unregisterBackHandler,
+          ),
         RoundPhase.reveal => const RevealScreen(key: ValueKey('reveal')),
         RoundPhase.whiteGuess =>
           const WhiteGuessScreen(key: ValueKey('whiteGuess')),
@@ -110,6 +129,7 @@ class _GameFlowScreenState extends State<GameFlowScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        if (_activeBackHandler?.call() ?? false) return;
         _confirmExitGame(context, provider);
       },
       child: Scaffold(

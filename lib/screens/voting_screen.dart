@@ -5,14 +5,47 @@ import '../state/game_provider.dart';
 import '../widgets/rules_drawer.dart';
 
 class VotingScreen extends StatefulWidget {
-  const VotingScreen({super.key});
+  final ValueChanged<bool Function()>? onRegisterBackHandler;
+  final ValueChanged<bool Function()>? onUnregisterBackHandler;
+
+  const VotingScreen({
+    super.key,
+    this.onRegisterBackHandler,
+    this.onUnregisterBackHandler,
+  });
 
   @override
   State<VotingScreen> createState() => _VotingScreenState();
 }
 
 class _VotingScreenState extends State<VotingScreen> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   String? _selectedVoterId;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.onRegisterBackHandler?.call(_handleBackPress);
+  }
+
+  @override
+  void dispose() {
+    widget.onUnregisterBackHandler?.call(_handleBackPress);
+    super.dispose();
+  }
+
+  bool _handleBackPress() {
+    if (!mounted) return false;
+    if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+      _scaffoldKey.currentState?.closeDrawer();
+      return true;
+    }
+    if (_selectedVoterId != null) {
+      setState(() => _selectedVoterId = null);
+      return true;
+    }
+    return false;
+  }
 
   void _castVote(BuildContext context, GameProvider provider, String targetId) {
     if (_selectedVoterId == null) return;
@@ -48,6 +81,7 @@ class _VotingScreenState extends State<VotingScreen> {
         : players;
 
     return Scaffold(
+      key: _scaffoldKey,
       backgroundColor: const Color(0xFF1A1A24),
       drawer: const RulesDrawer(),
       appBar: AppBar(
