@@ -520,6 +520,107 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+
+ void restoreHiddenBuiltinPairs() {
+    final repo = _wordRepo;
+    if (repo != null) {
+      repo.restoreHiddenSeedPairs();
+      _refreshLibraryFromRepo();
+      for (final r in List<WordReport>.from(_reports)) {
+        if (r.removedFromLibrary && repo.hasSeedPair(r.mainWord, r.spyWord)) {
+          _markReportRestored(r.pairKey, notify: false);
+        }
+      }
+      notifyListeners();
+      return;
+    }
+    _library.restoreHiddenBuiltins();
+    _persistLibrary();
+    for (final r in List<WordReport>.from(_reports)) {
+      if (r.removedFromLibrary) {
+        _markReportRestored(r.pairKey, notify: false);
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Şikayet edilip paketten çıkarılan bir çifti geri yükler.
+  /// Başarılıysa `null`, çakışma veya hata varsa kısa bir mesaj döner.
+  String? restoreReportedWord(WordReport report) {
+    final repo = _wordRepo;
+    if (repo != null) {
+      final hiddenSeedId = repo.findHiddenSeedPairId(
+        report.mainWord,
+        report.spyWord,
+      );
+      if (hiddenSeedId != null) {
+        repo.restoreHiddenSeedPair(hiddenSeedId);
+      } else if (!repo.hasSeedPair(report.mainWord, report.spyWord)) {
+        final alreadyExists = _library.pairs.any(
+          (p) =>
+              normalizeTr(p.mainWord) == normalizeTr(report.mainWord) &&
+              normalizeTr(p.spyWord) == normalizeTr(report.spyWord),
+        );
+        if (!alreadyExists) {
+          final err = _library.validate(report.mainWord, report.spyWord);
+          if (err != null) return err;
+          try {
+            repo.addUserPair(createWordPair(report.mainWord, report.spyWord));
+          } on SqliteException {
+            return 'Kelime geri yüklenemedi.';
+          } on ArgumentError catch (e) {
+            return e.message.toString();
+          }
+        }
+      }
+      _refreshLibraryFromRepo();
+      _markReportRestored(report.pairKey);
+      return null;
+    }
+
+    // SharedPreferences yedek modu
+    if (!_library.restoreHiddenBuiltinByKey(report.pairKey)) {
+      final alreadyExists = _library.pairs.any(
+        (p) =>
+            normalizeTr(p.mainWord) == normalizeTr(report.mainWord) &&
+            normalizeTr(p.spyWord) == normalizeTr(report.spyWord),
+      );
+      if (!alreadyExists) {
+        final err = _library.addPair(report.mainWord, report.spyWord);
+        if (err != null) return err;
+      }
+    }
+    _persistLibrary();
+    _markReportRestored(report.pairKey);
+    return null;
+  }
+
+  void _markReportRestored(String pairKey, {bool notify = true}) {
+    var changed = false;
+    for (var i = 0; i < _reports.length; i++) {
+      final r = _reports[i];
+      if (r.pairKey == pairKey && r.removedFromLibrary) {
+        _reports[i] = WordReport(
+          pairKey: r.pairKey,
+          mainWord: r.mainWord,
+          spyWord: r.spyWord,
+          reason: r.reason,
+          note: r.note,
+          createdAtMs: r.createdAtMs,
+          removedFromLibrary: false,
+        );
+        changed = true;
+      }
+    }
+    if (changed) {
+      _persistReports();
+    }
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+
   Future<void> _loadLibraryFromDisk() async {
     try {
       final repo = await WordRepository.open();
@@ -681,8 +782,11 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   }) {
     final report = WordReport(
       pairKey: pair.key,
+      pairId: pair.id,
       mainWord: pair.mainWord,
       spyWord: pair.spyWord,
+      tag: normalizeTag(pair.tag),
+      isBuiltin: pair.isBuiltin,
       reason: reason,
       note: note.trim(),
       createdAtMs: DateTime.now().millisecondsSinceEpoch,

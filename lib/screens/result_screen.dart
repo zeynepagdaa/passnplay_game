@@ -5,6 +5,7 @@ import '../models/player.dart';
 import '../models/word_pair.dart';
 import '../state/game_provider.dart';
 import '../widgets/report_word_dialog.dart';
+import '../widgets/word_tag_chip.dart';
 import 'home_screen.dart';
 
 class ResultScreen extends StatelessWidget {
@@ -132,6 +133,14 @@ class ResultScreen extends StatelessWidget {
     final rankedPlayers = provider.playersByScoreDesc();
     final theme = Theme.of(context);
     final round = provider.currentRound;
+    final isRoundPairRemoved = round != null &&
+        provider.wordReports.any(
+          (r) =>
+              r.removedFromLibrary &&
+              (r.pairId != null
+                  ? r.pairId == round.wordPair.id
+                  : r.pairKey == round.wordPair.key),
+        );
 
     final currentRoundNum = round?.roundNumber ?? 1;
     final nextRoundNum = currentRoundNum + 1;
@@ -154,7 +163,10 @@ class ResultScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (round != null) ...[
-                _RoundWordsCard(pair: round.wordPair),
+                _RoundWordsCard(
+                  pair: round.wordPair,
+                  isRemoved: isRoundPairRemoved,
+                ),
                 const SizedBox(height: 16),
               ],
 
@@ -396,7 +408,12 @@ class ResultScreen extends StatelessWidget {
 /// şikayet diyaloğuna erişim sağlar.
 class _RoundWordsCard extends StatelessWidget {
   final WordPair pair;
-  const _RoundWordsCard({required this.pair});
+  final bool isRemoved;
+
+  const _RoundWordsCard({
+    required this.pair,
+    required this.isRemoved,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -414,14 +431,22 @@ class _RoundWordsCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Turun Kelimeleri',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontSize: 12,
-                    color: Colors.white54,
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Turun Kelimeleri',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 12,
+                        color: Colors.white54,
+                      ),
+                    ),
+                    WordTagChip(tag: pair.tag),
+                  ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text.rich(
                   TextSpan(
                     children: [
@@ -448,12 +473,12 @@ class _RoundWordsCard extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Kelimeyi şikayet et',
+            tooltip: isRemoved ? 'Paketten çıkarıldı' : 'Kelimeyi şikayet et',
             icon: Icon(
-              Icons.flag_outlined,
-              color: theme.colorScheme.secondary,
+              isRemoved ? Icons.flag_rounded : Icons.flag_outlined,
+              color: isRemoved ? Colors.white38 : theme.colorScheme.secondary,
             ),
-            onPressed: () => showReportWordDialog(context, pair),
+            onPressed: isRemoved ? null : () => showReportWordDialog(context, pair),
           ),
         ],
       ),

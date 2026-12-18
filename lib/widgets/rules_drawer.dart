@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../screens/final_score_screen.dart';
 import '../screens/stats_screen.dart';
 import '../state/game_provider.dart';
+import 'custom_word_tab.dart';
 import 'feedback_dialog.dart';
 
 class RulesDrawer extends StatelessWidget {
@@ -14,11 +15,13 @@ class RulesDrawer extends StatelessWidget {
     final theme = Theme.of(context);
     final provider = context.watch<GameProvider>();
     final isInGame = provider.engine != null;
+    final drawerWidth = (MediaQuery.sizeOf(context).width * 0.88).clamp(0.0, 380.0);
 
     return Drawer(
+      width: drawerWidth,
       backgroundColor: theme.scaffoldBackgroundColor,
       child: DefaultTabController(
-        length: 2,
+        length: 3,
         child: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -42,12 +45,21 @@ class RulesDrawer extends StatelessWidget {
                 ),
               ),
 
-              // Kurallar & Yardım Sekmeleri
+              // Kurallar, Yardım ve Kütüphane Sekmeleri
               TabBar(
                 labelColor: theme.colorScheme.primary,
                 unselectedLabelColor: Colors.white54,
                 indicatorColor: theme.colorScheme.primary,
                 dividerColor: Colors.white12,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                labelStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
                 tabs: const [
                   Tab(
                     icon: Icon(Icons.menu_book_rounded, size: 20),
@@ -56,6 +68,10 @@ class RulesDrawer extends StatelessWidget {
                   Tab(
                     icon: Icon(Icons.help_outline_rounded, size: 20),
                     text: 'Yardım',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.library_books_rounded, size: 20),
+                    text: 'Kütüphane',
                   ),
                 ],
               ),
@@ -66,6 +82,7 @@ class RulesDrawer extends StatelessWidget {
                   children: [
                     _buildRulesTab(theme),
                     _buildHelpTab(theme),
+                    const CustomWordsTab(),
                   ],
                 ),
               ),
@@ -227,9 +244,9 @@ class RulesDrawer extends StatelessWidget {
           theme: theme,
           icon: Icons.library_books_rounded,
           iconColor: theme.colorScheme.primary,
-          title: 'Kelime Paketleri',
+          title: 'Kütüphane',
           description:
-              'Oyunda kullanılacak yerleşik veya kendi eklediğin özel kelime paketlerini seçip düzenlemeni sağlar.',
+              'Yan menüdeki Kütüphane sekmesinden kendi kelime çiftlerini ekleyip düzenleyebilir, tur sonunda şikayet edilip çıkarılan kelimeleri geri alabilirsin.',
         ),
         _buildHelpItem(
           theme: theme,
@@ -245,7 +262,7 @@ class RulesDrawer extends StatelessWidget {
           iconColor: Colors.white70,
           title: 'Yan Menü',
           description:
-              'Sol üstteki menü simgesi. Oyun kurallarına, simge rehberine, istatistiklere ve oyunu sonlandırma seçeneğine ulaşmanı sağlar.',
+              'Sol üstteki menü simgesi. Oyun kurallarına, simge rehberine, kütüphaneye, istatistiklere ve oyunu sonlandırma seçeneğine ulaşmanı sağlar.',
         ),
       ],
     );

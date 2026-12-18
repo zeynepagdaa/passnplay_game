@@ -186,11 +186,13 @@ class WordLibrary {
       ignoreId: ignoreId,
     );
     if (conflict != null) {
+      if (conflict.isBuiltin) {
+        return 'Bu kelime veya çift standart pakette zaten var.';
+      }
       return 'Bu etikette zaten var: "${conflict.mainWord} → ${conflict.spyWord}".';
     }
     return null;
   }
-
   // --- Değiştirme (bellek içi / yedek mod) ---
   String? addPair(
     String mainWord,
@@ -339,6 +341,19 @@ class WordLibrary {
     _userPairs.clear();
     _invalidate();
   }
+
+
+  void restoreHiddenBuiltins() {
+    _removedBuiltinKeys.clear();
+    _invalidate();
+    }
+
+  bool restoreHiddenBuiltinByKey(String key) {
+    final removed = _removedBuiltinKeys.remove(key);
+    if (removed) _invalidate();
+    return removed;
+  }
+
 
   int importPairs(Iterable<List<String>> rows) {
     var added = 0;

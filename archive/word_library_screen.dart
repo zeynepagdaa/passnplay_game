@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../models/word_pair.dart';
-import '../state/game_provider.dart';
-import '../widgets/report_word_dialog.dart';
-import '../widgets/word_tag_chip.dart';
+import '../lib/models/word_pair.dart';
+import '../lib/state/game_provider.dart';
+import '../lib/widgets/report_word_dialog.dart';
+import '../lib/widgets/word_tag_chip.dart';
 
 /// TEK kelime kütüphanesini yönetir: ara, ekle, düzenle, sil (geri al ile),
 /// tekrarları temizle, varsayılana sıfırla ve şikayet et.

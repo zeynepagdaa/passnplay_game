@@ -11,8 +11,7 @@ import 'feedback_dialog.dart' show kDeveloperEmail;
 /// "Kelimeyi şikayet et" diyaloğunu açar.
 ///
 /// DİKKAT: Diyalog hem ana hem siyah kelimeyi gösterir. Bu yüzden SADECE
-/// rollerin açıklandığı tur sonu ekranında ve kütüphane yönetiminde
-/// kullanılmalıdır; tur sırasında asla.
+/// rollerin açıklandığı tur sonu ekranında kullanılmalıdır; tur sırasında asla.
 Future<void> showReportWordDialog(BuildContext context, WordPair pair) {
   return showDialog<void>(
     context: context,
@@ -31,7 +30,6 @@ class ReportWordDialog extends StatefulWidget {
 class _ReportWordDialogState extends State<ReportWordDialog> {
   final _note = TextEditingController();
   String _reason = kReportReasons.first;
-  bool _remove = true;
 
   @override
   void dispose() {
@@ -48,14 +46,22 @@ class _ReportWordDialogState extends State<ReportWordDialog> {
       pair: widget.pair,
       reason: _reason,
       note: _note.text,
-      removeFromLibrary: _remove,
+      removeFromLibrary: true,
     );
     navigator.pop();
+    messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
-        content: Text(_remove
-            ? 'Şikayet kaydedildi, çift kütüphaneden kaldırıldı. Teşekkürler!'
-            : 'Şikayet kaydedildi. Teşekkürler!'),
+        content: const Text('Şikayet kaydedildi, çift paketinden çıkarıldı.'),
+        action: SnackBarAction(
+          label: 'GERİ AL',
+          onPressed: () {
+            final err = provider.restoreReportedWord(report);
+            if (err != null) {
+              messenger.showSnackBar(SnackBar(content: Text(err)));
+            }
+          },
+        ),
       ),
     );
     if (sendMail) await _openMail(report, messenger);
@@ -133,13 +139,27 @@ class _ReportWordDialogState extends State<ReportWordDialog> {
                 ),
               ),
             ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _remove,
-              onChanged: (v) => setState(() => _remove = v ?? false),
-              title: const Text('Bu çifti kütüphaneden kaldır'),
-              subtitle: const Text('Bir daha karşına çıkmaz.'),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 16,
+                  color: theme.colorScheme.primary.withValues(alpha: 0.8),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Bu çift paketinden çıkarılır; istersen yan menüdeki Kütüphane → Şikayet Edilenler sekmesinden geri alabilirsin.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontSize: 12,
+                      color: Colors.white60,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

@@ -342,6 +342,95 @@ class WordRepository {
     }
   }
 
+
+  void restoreHiddenSeedPairs({String seedPackId = defaultSeedPackId}) {
+    _userDb.execute(
+      '''
+      DELETE FROM seed_word_overrides
+      WHERE seed_pack_id = ? AND action = 'hide'
+      ''',
+      [seedPackId],
+    );
+  }
+
+  /// Gizlenmiş bir standart çiftin `seed_pair_id` değerini ana/siyah kelimeyle bulur.
+  String? findHiddenSeedPairId(
+    String mainWord,
+    String spyWord, {
+    String seedPackId = defaultSeedPackId,
+  }) {
+    final mainNorm = normalizeTr(mainWord);
+    final spyNorm = normalizeTr(spyWord);
+    final candidates = _seedDb.select(
+      '''
+      SELECT id, spy_word
+      FROM word_pairs
+      WHERE pack_id = ? AND main_norm = ?
+      ''',
+      [seedPackId, mainNorm],
+    );
+    for (final row in candidates) {
+      if (normalizeTr(row['spy_word'] as String) != spyNorm) continue;
+      final id = row['id'] as String;
+      final override = _userDb.select(
+        '''
+        SELECT 1
+        FROM seed_word_overrides
+        WHERE seed_pair_id = ? AND seed_pack_id = ? AND action = 'hide'
+        LIMIT 1
+        ''',
+        [id, seedPackId],
+      );
+      if (override.isNotEmpty) return id;
+    }
+    return null;
+  }
+
+  /// Çiftin standart `seed.db` içinde tanımlı olup olmadığını kontrol eder.
+  bool hasSeedPair(
+    String mainWord,
+    String spyWord, {
+    String seedPackId = defaultSeedPackId,
+  }) {
+    final mainNorm = normalizeTr(mainWord);
+    final spyNorm = normalizeTr(spyWord);
+    final candidates = _seedDb.select(
+      'SELECT spy_word FROM word_pairs WHERE pack_id = ? AND main_norm = ?',
+      [seedPackId, mainNorm],
+    );
+    return candidates.any(
+      (row) => normalizeTr(row['spy_word'] as String) == spyNorm,
+    );
+  }
+
+
+  bool seedPairExistsById(
+    String seedPairId, {
+    String seedPackId = defaultSeedPackId,
+  }) {
+    final rows = _seedDb.select(
+      'SELECT 1 FROM word_pairs WHERE id = ? AND pack_id = ? LIMIT 1',
+      [seedPairId, seedPackId],
+    );
+    return rows.isNotEmpty;
+  }
+
+  
+  /// Tek bir gizlenmiş standart çifti geri yükler.
+  void restoreHiddenSeedPair(
+    String seedPairId, {
+    String seedPackId = defaultSeedPackId,
+  }) {
+    _userDb.execute(
+      '''
+      DELETE FROM seed_word_overrides
+      WHERE seed_pair_id = ? AND seed_pack_id = ? AND action = 'hide'
+      ''',
+      [seedPairId, seedPackId],
+    );
+  }
+
+
   void _ensureUserPack(String packId, {required String name}) {
     final now = DateTime.now().millisecondsSinceEpoch;
     _userDb.execute(

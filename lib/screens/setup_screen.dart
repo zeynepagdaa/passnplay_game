@@ -5,7 +5,6 @@ import '../models/game_state.dart';
 import '../state/game_provider.dart';
 import '../widgets/rules_drawer.dart';
 import 'game_flow_screen.dart';
-import 'word_library_screen.dart';
 
 class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key});
@@ -385,32 +384,7 @@ class _SetupScreenState extends State<SetupScreen> {
                   ),
                 ),
 
-              const SizedBox(height: 8),
-
-              // Kelime Kütüphanesi Butonu
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: theme.colorScheme.surface,
-                  side: BorderSide(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.5),
-                  ),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                icon: Icon(
-                  Icons.library_books_rounded,
-                  color: theme.colorScheme.primary,
-                  size: 24,
-                ),
-                label: Text(
-                  'Kelime Kütüphanesi (${provider.libraryPairCount} çift)',
-                  style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const WordLibraryScreen()),
-                ),
-              ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
 
               // Casus Modu Seçimi
               SegmentedButton<SpyMode>(
@@ -449,7 +423,7 @@ class _SetupScreenState extends State<SetupScreen> {
               ),
               const SizedBox(height: 14),
 
-              // Casus Sayısı (1 .. oyuncu sayısının %30'u)
+              // Casus Sayısı Seçici
               _SpyCountSelector(
                 count: provider.selectedSpyCount,
                 max: provider.maxSelectableSpyCount,
@@ -506,7 +480,6 @@ class _SetupScreenState extends State<SetupScreen> {
   }
 }
 
-/// Casus sayısı seçici: 1 ile (oyuncu sayısının %30'u, en az 1) arasında.
 class _SpyCountSelector extends StatelessWidget {
   final int count;
   final int max;
@@ -522,16 +495,16 @@ class _SpyCountSelector extends StatelessWidget {
     required this.onChanged,
   });
 
-  String _hint() {
-    if (!enabled) return 'Casus sayısını seçmek için en az 3 oyuncu ekleyin.';
-    if (max == 1) return 'Bu oyuncu sayısında en fazla 1 casus olabilir (%30 kuralı).';
+  String? _hint() {
+    if (!enabled) return null;
+    if (max == 1) return 'Bu oyuncu sayısında en fazla 1 casus seçilebilir.';
     if (mode == SpyMode.mixed && count == 1) {
       return 'Tek casus: Siyah ya da Beyaz kart rastgele seçilir.';
     }
     if (mode == SpyMode.mixed) {
       return 'Siyah ve Beyaz kartlar olabildiğince eşit dağıtılır.';
     }
-    return "En fazla $max casus (oyuncu sayısının %30'u).";
+    return 'En fazla $max casus seçilebilir.';
   }
 
   @override
@@ -539,6 +512,7 @@ class _SpyCountSelector extends StatelessWidget {
     final theme = Theme.of(context);
     final canDecrease = enabled && count > 1;
     final canIncrease = enabled && count < max;
+    final hint = _hint();
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -574,7 +548,8 @@ class _SpyCountSelector extends StatelessWidget {
               ),
             ],
           ),
-          Text(_hint(), style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13)),
+          if (hint != null)
+            Text(hint, style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13)),
         ],
       ),
     );
