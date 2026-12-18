@@ -4,9 +4,10 @@ import 'package:provider/provider.dart';
 import '../models/word_pair.dart';
 import '../state/game_provider.dart';
 import '../widgets/report_word_dialog.dart';
+import '../widgets/word_tag_chip.dart';
 
-/// TEK kelime kütüphanesini yönetir: ara, ekle, düzenle (sil + yenisini ekle),
-/// sil (geri al ile), tekrarları temizle, varsayılana sıfırla ve şikayet et.
+/// TEK kelime kütüphanesini yönetir: ara, ekle, düzenle, sil (geri al ile),
+/// tekrarları temizle, varsayılana sıfırla ve şikayet et.
 class WordLibraryScreen extends StatefulWidget {
   const WordLibraryScreen({super.key});
 
@@ -27,7 +28,10 @@ class _WordLibraryScreenState extends State<WordLibraryScreen> {
         ? all
         : all
             .where((p) =>
-                normalizeTr(p.mainWord).contains(q) || normalizeTr(p.spyWord).contains(q))
+                normalizeTr(p.mainWord).contains(q) ||
+                normalizeTr(p.spyWord).contains(q) ||
+                normalizeTr(WordTagStyle.resolve(p.tag).label).contains(q) ||
+                normalizeTr(p.tag).contains(q))
             .toList();
     final lib = provider.library;
 
@@ -45,7 +49,8 @@ class _WordLibraryScreenState extends State<WordLibraryScreen> {
             onPressed: () => _showEditor(
               context,
               title: 'KELİME ÇİFTİ EKLE',
-              onSubmit: (main, spy) => provider.addLibraryPair(main, spy),
+              onSubmit: (main, spy, tag) =>
+                  provider.addLibraryPair(main, spy, tag: tag),
             ),
           ),
           PopupMenuButton<String>(
@@ -74,7 +79,7 @@ class _WordLibraryScreenState extends State<WordLibraryScreen> {
                 style: theme.textTheme.bodyLarge,
                 onChanged: (v) => setState(() => _query = v),
                 decoration: InputDecoration(
-                  hintText: 'Kelime ara...',
+                  hintText: 'Kelime veya etiket ara...',
                   prefixIcon: const Icon(Icons.search_rounded),
                   filled: true,
                   fillColor: theme.colorScheme.surface,
@@ -107,8 +112,9 @@ class _WordLibraryScreenState extends State<WordLibraryScreen> {
                             title: 'ÇİFTİ DÜZENLE',
                             initialMain: pairs[i].mainWord,
                             initialSpy: pairs[i].spyWord,
-                            onSubmit: (main, spy) =>
-                                provider.replaceLibraryPair(pairs[i].id, main, spy),
+                            initialTag: pairs[i].tag,
+                            onSubmit: (main, spy, tag) => provider
+                                .replaceLibraryPair(pairs[i].id, main, spy, tag: tag),
                           ),
                           onDelete: () => _delete(context, pairs[i]),
                           onReport: () => showReportWordDialog(context, pairs[i]),
@@ -196,7 +202,8 @@ class _WordLibraryScreenState extends State<WordLibraryScreen> {
     required String title,
     String initialMain = '',
     String initialSpy = '',
-    required String? Function(String main, String spy) onSubmit,
+    String initialTag = defaultWordTag,
+    required String? Function(String main, String spy, String tag) onSubmit,
   }) {
     showDialog<void>(
       context: context,
@@ -204,6 +211,7 @@ class _WordLibraryScreenState extends State<WordLibraryScreen> {
         title: title,
         initialMain: initialMain,
         initialSpy: initialSpy,
+        initialTag: initialTag,
         onSubmit: onSubmit,
       ),
     );
@@ -227,7 +235,7 @@ class _PairTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.only(left: 14),
+      padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
@@ -240,17 +248,31 @@ class _PairTile extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              pair.mainWord,
-              style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white),
-            ),
-          ),
-          const Icon(Icons.arrow_forward_rounded, size: 14, color: Colors.white38),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              pair.spyWord,
-              style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.secondary),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        pair.mainWord,
+                        style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white),
+                      ),
+                    ),
+                    const Icon(Icons.arrow_forward_rounded, size: 14, color: Colors.white38),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        pair.spyWord,
+                        style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.secondary),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                WordTagChip(tag: pair.tag),
+              ],
             ),
           ),
           PopupMenuButton<String>(
@@ -276,12 +298,14 @@ class _PairEditorDialog extends StatefulWidget {
   final String title;
   final String initialMain;
   final String initialSpy;
-  final String? Function(String main, String spy) onSubmit;
+  final String initialTag;
+  final String? Function(String main, String spy, String tag) onSubmit;
 
   const _PairEditorDialog({
     required this.title,
     required this.initialMain,
     required this.initialSpy,
+    required this.initialTag,
     required this.onSubmit,
   });
 
@@ -292,6 +316,7 @@ class _PairEditorDialog extends StatefulWidget {
 class _PairEditorDialogState extends State<_PairEditorDialog> {
   late final TextEditingController _main = TextEditingController(text: widget.initialMain);
   late final TextEditingController _spy = TextEditingController(text: widget.initialSpy);
+  late String _tag = normalizeTag(widget.initialTag);
   String? _error;
 
   @override
@@ -302,7 +327,7 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
   }
 
   void _submit() {
-    final error = widget.onSubmit(_main.text, _spy.text);
+    final error = widget.onSubmit(_main.text, _spy.text, _tag);
     if (error != null) {
       setState(() => _error = error);
       return;
@@ -330,31 +355,67 @@ class _PairEditorDialogState extends State<_PairEditorDialog> {
         widget.title,
         style: theme.textTheme.titleLarge?.copyWith(color: theme.colorScheme.tertiary),
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _main,
-            autofocus: true,
-            textInputAction: TextInputAction.next,
-            style: theme.textTheme.bodyLarge,
-            onChanged: (_) => setState(() => _error = null),
-            decoration: _decoration(theme, 'Ana kelime (masumlar)'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _spy,
-            textInputAction: TextInputAction.done,
-            style: theme.textTheme.bodyLarge,
-            onChanged: (_) => setState(() => _error = null),
-            onSubmitted: (_) => _submit(),
-            decoration: _decoration(theme, 'Siyah kelime (çağrışımlı casus)'),
-          ),
-          if (_error != null) ...[
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _main,
+              autofocus: true,
+              textInputAction: TextInputAction.next,
+              style: theme.textTheme.bodyLarge,
+              onChanged: (_) => setState(() => _error = null),
+              decoration: _decoration(theme, 'Ana kelime (masumlar)'),
+            ),
             const SizedBox(height: 10),
-            Text(_error!, style: TextStyle(color: theme.colorScheme.secondary, fontSize: 14)),
+            TextField(
+              controller: _spy,
+              textInputAction: TextInputAction.done,
+              style: theme.textTheme.bodyLarge,
+              onChanged: (_) => setState(() => _error = null),
+              onSubmitted: (_) => _submit(),
+              decoration: _decoration(theme, 'Siyah kelime (çağrışımlı casus)'),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Etiket',
+              style: TextStyle(fontSize: 12, color: Colors.white60, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: WordTagStyle.availableTags.map((tagKey) {
+                final style = WordTagStyle.resolve(tagKey);
+                final selected = _tag == tagKey;
+                return ChoiceChip(
+                  showCheckmark: false,
+                  label: Text(style.label),
+                  selected: selected,
+                  selectedColor: style.color.withValues(alpha: 0.25),
+                  backgroundColor: theme.scaffoldBackgroundColor,
+                  side: BorderSide(
+                    color: selected ? style.color : Colors.white24,
+                  ),
+                  labelStyle: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? style.color : Colors.white70,
+                  ),
+                  onSelected: (_) => setState(() {
+                    _tag = tagKey;
+                    _error = null;
+                  }),
+                );
+              }).toList(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.secondary, fontSize: 14)),
+            ],
           ],
-        ],
+        ),
       ),
       actions: [
         TextButton(

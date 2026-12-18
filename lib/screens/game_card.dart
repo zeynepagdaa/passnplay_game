@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/word_tag_chip.dart';
+
 class GameCard extends StatelessWidget {
   final String playerName;
   final String? word;
+  final String? tag;
   final VoidCallback onConfirm;
 
   const GameCard({
     super.key,
     required this.playerName,
     this.word,
+    this.tag,
     required this.onConfirm,
   });
 
@@ -17,6 +21,7 @@ class GameCard extends StatelessWidget {
     final theme = Theme.of(context);
     final isWhiteCard = word == null;
     final displayWord = isWhiteCard ? 'BEYAZ KART' : word!;
+    final showTag = !isWhiteCard && tag != null && tag!.trim().isNotEmpty;
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -61,17 +66,26 @@ class GameCard extends StatelessWidget {
                     : theme.colorScheme.primary.withValues(alpha: 0.5),
               ),
             ),
-            child: Text(
-              displayWord,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Bungee',
-                fontSize: 28,
-                color: isWhiteCard
-                    ? theme.colorScheme.error
-                    : theme.colorScheme.secondary,
-                letterSpacing: 1.5,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  displayWord,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Bungee',
+                    fontSize: 28,
+                    color: isWhiteCard
+                        ? theme.colorScheme.error
+                        : theme.colorScheme.secondary,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+                if (showTag) ...[
+                  const SizedBox(height: 12),
+                  WordTagChip(tag: tag!),
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 20),

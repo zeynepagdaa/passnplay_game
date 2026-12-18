@@ -1,5 +1,6 @@
 // TEK kelime kütüphanesi:
-// Etkin kütüphane = dahili liste - silinen dahili çiftler + kullanıcı çiftleri.
+// SQLite modunda (WordLibrary.fromSnapshot) doğrudan seed.db + user.db birleşimini tutar.
+// Yedek delta modunda dahili liste - silinen dahili çiftler + kullanıcı çiftleri olarak çalışır.
 
 import 'word_pair.dart';
 
@@ -18,17 +19,29 @@ class DuplicateEntry {
 }
 
 class WordLibrary {
+  final bool _isSnapshot;
   late final List<WordPair> _builtin;
   final Set<String> _removedBuiltinKeys;
   final List<WordPair> _userPairs;
+
+  final List<WordPair> _snapshotPairs;
+  int _snapshotBuiltinTotal;
+  int _snapshotRemovedBuiltinCount;
+  int _snapshotUserPairCount;
+
   List<WordPair>? _cache;
 
   WordLibrary({
     required List<List<String>> builtinSource,
     Set<String>? removedBuiltinKeys,
     List<WordPair>? userPairs,
-  })  : _removedBuiltinKeys = removedBuiltinKeys ?? <String>{},
-        _userPairs = userPairs ?? <WordPair>[] {
+  })  : _isSnapshot = false,
+        _removedBuiltinKeys = removedBuiltinKeys ?? <String>{},
+        _userPairs = userPairs ?? <WordPair>[],
+        _snapshotPairs = <WordPair>[],
+        _snapshotBuiltinTotal = 0,
+        _snapshotRemovedBuiltinCount = 0,
+        _snapshotUserPairCount = 0 {
     final seen = <String>{};
     final built = <WordPair>[];
     for (final row in builtinSource) {
@@ -42,6 +55,22 @@ class WordLibrary {
       }
     }
     _builtin = built;
+  }
+
+  /// `WordRepository` üzerinden yüklenen birleşik listeden kütüphane kurar.
+  WordLibrary.fromSnapshot({
+    required List<WordPair> pairs,
+    required int builtinTotal,
+    required int removedBuiltinCount,
+    required int userPairCount,
+  })  : _isSnapshot = true,
+        _removedBuiltinKeys = <String>{},
+        _userPairs = <WordPair>[],
+        _snapshotPairs = List<WordPair>.from(pairs),
+        _snapshotBuiltinTotal = builtinTotal,
+        _snapshotRemovedBuiltinCount = removedBuiltinCount,
+        _snapshotUserPairCount = userPairCount {
+    _builtin = const <WordPair>[];
   }
 
   /// Kaydedilmiş delta JSON'ından kütüphane kurar. Bozuk kayıtları atlar.
@@ -82,6 +111,9 @@ class WordLibrary {
 
   // --- Okuma ---
   List<WordPair> get pairs {
+    if (_isSnapshot) {
+      return _cache ??= List.unmodifiable(_snapshotPairs);
+    }
     return _cache ??= List.unmodifiable([
       ..._builtin.where((p) => !_removedBuiltinKeys.contains(p.key)),
       ..._userPairs,
@@ -89,23 +121,40 @@ class WordLibrary {
   }
 
   int get length => pairs.length;
-  int get builtinTotal => _builtin.length;
-  int get removedBuiltinCount => _removedBuiltinKeys.length;
-  int get userPairCount => _userPairs.length;
-  bool get isModified => _removedBuiltinKeys.isNotEmpty || _userPairs.isNotEmpty;
+  int get builtinTotal => _isSnapshot ? _snapshotBuiltinTotal : _builtin.length;
+  int get removedBuiltinCount =>
+      _isSnapshot ? _snapshotRemovedBuiltinCount : _removedBuiltinKeys.length;
+  int get userPairCount =>
+      _isSnapshot ? _snapshotUserPairCount : _userPairs.length;
+  bool get isModified => removedBuiltinCount > 0 || userPairCount > 0;
 
   void _invalidate() => _cache = null;
 
-  // --- Doğrulama ve çakışma ---
+  WordPair? findById(String id) {
+    for (final p in pairs) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  // --- Doğrulama ve etiket duyarlı çakışma kontrolü ---
   static String _unordered(String a, String b) =>
       (a.compareTo(b) <= 0) ? '$a|$b' : '$b|$a';
 
-  WordPair? findConflict(String mainWord, String spyWord, {String? ignoreId}) {
+  WordPair? findConflict(
+    String mainWord,
+    String spyWord, {
+    String tag = defaultWordTag,
+    String? ignoreId,
+  }) {
     final m = normalizeTr(mainWord);
     final s = normalizeTr(spyWord);
+    final t = normalizeTag(tag);
     final un = _unordered(m, s);
+
     for (final p in pairs) {
       if (p.id == ignoreId) continue;
+      if (normalizeTag(p.tag) != t) continue;
       final pm = normalizeTr(p.mainWord);
       final ps = normalizeTr(p.spyWord);
       if (pm == m || _unordered(pm, ps) == un) return p;
@@ -113,9 +162,16 @@ class WordLibrary {
     return null;
   }
 
-  String? validate(String mainWord, String spyWord, {String? ignoreId}) {
+  String? validate(
+    String mainWord,
+    String spyWord, {
+    String tag = defaultWordTag,
+    String? ignoreId,
+  }) {
     final main = mainWord.trim();
     final spy = spyWord.trim();
+    final effectiveTag = normalizeTag(tag);
+
     if (main.isEmpty || spy.isEmpty) return 'Her iki kelimeyi de yazın.';
     if (main.length > maxWordLength || spy.length > maxWordLength) {
       return 'Kelimeler en fazla $maxWordLength karakter olabilir.';
@@ -123,29 +179,63 @@ class WordLibrary {
     if (normalizeTr(main) == normalizeTr(spy)) {
       return 'Ana kelime ile siyah kelime aynı olamaz.';
     }
-    final conflict = findConflict(main, spy, ignoreId: ignoreId);
+    final conflict = findConflict(
+      main,
+      spy,
+      tag: effectiveTag,
+      ignoreId: ignoreId,
+    );
     if (conflict != null) {
-      return 'Kütüphanede zaten var: "${conflict.mainWord} → ${conflict.spyWord}".';
+      return 'Bu etikette zaten var: "${conflict.mainWord} → ${conflict.spyWord}".';
     }
     return null;
   }
 
-  // --- Değiştirme ---
-  String? addPair(String mainWord, String spyWord) {
-    final error = validate(mainWord, spyWord);
+  // --- Değiştirme (bellek içi / yedek mod) ---
+  String? addPair(
+    String mainWord,
+    String spyWord, {
+    String tag = defaultWordTag,
+  }) {
+    final effectiveTag = normalizeTag(tag);
+    final error = validate(mainWord, spyWord, tag: effectiveTag);
     if (error != null) return error;
-    _userPairs.add(createWordPair(mainWord, spyWord));
+
+    final created = createWordPair(mainWord, spyWord, tag: effectiveTag);
+    if (_isSnapshot) {
+      _snapshotPairs.add(created);
+      _snapshotUserPairCount++;
+    } else {
+      _userPairs.add(created);
+    }
     _invalidate();
     return null;
   }
 
-  String? replacePair(String id, String mainWord, String spyWord) {
-    final existing = _findById(id);
+  String? replacePair(
+    String id,
+    String mainWord,
+    String spyWord, {
+    String? tag,
+  }) {
+    final existing = findById(id);
     if (existing == null) return 'Çift bulunamadı.';
-    final error = validate(mainWord, spyWord, ignoreId: id);
+    final effectiveTag = normalizeTag(tag ?? existing.tag);
+    final error = validate(mainWord, spyWord, tag: effectiveTag, ignoreId: id);
     if (error != null) return error;
 
-    final replacement = createWordPair(mainWord, spyWord);
+    if (_isSnapshot) {
+      final i = _snapshotPairs.indexWhere((p) => p.id == id);
+      _snapshotPairs[i] = existing.copyWith(
+        mainWord: mainWord.trim(),
+        spyWord: spyWord.trim(),
+        tag: effectiveTag,
+      );
+      _invalidate();
+      return null;
+    }
+
+    final replacement = createWordPair(mainWord, spyWord, tag: effectiveTag);
     if (existing.isBuiltin) {
       _removedBuiltinKeys.add(existing.key);
       _userPairs.add(replacement);
@@ -158,8 +248,20 @@ class WordLibrary {
   }
 
   WordPair? removePair(String id) {
-    final existing = _findById(id);
+    final existing = findById(id);
     if (existing == null) return null;
+
+    if (_isSnapshot) {
+      _snapshotPairs.removeWhere((p) => p.id == id);
+      if (existing.isBuiltin) {
+        _snapshotRemovedBuiltinCount++;
+      } else if (_snapshotUserPairCount > 0) {
+        _snapshotUserPairCount--;
+      }
+      _invalidate();
+      return existing;
+    }
+
     if (existing.isBuiltin) {
       _removedBuiltinKeys.add(existing.key);
     } else {
@@ -170,6 +272,18 @@ class WordLibrary {
   }
 
   void restorePair(WordPair pair) {
+    if (_isSnapshot) {
+      if (findById(pair.id) != null) return;
+      _snapshotPairs.add(pair);
+      if (pair.isBuiltin && _snapshotRemovedBuiltinCount > 0) {
+        _snapshotRemovedBuiltinCount--;
+      } else if (!pair.isBuiltin) {
+        _snapshotUserPairCount++;
+      }
+      _invalidate();
+      return;
+    }
+
     if (pair.isBuiltin) {
       _removedBuiltinKeys.remove(pair.key);
     } else if (!_userPairs.any((p) => p.id == pair.id)) {
@@ -178,23 +292,19 @@ class WordLibrary {
     _invalidate();
   }
 
-  WordPair? _findById(String id) {
-    for (final p in pairs) {
-      if (p.id == id) return p;
-    }
-    return null;
-  }
-
-  // --- Tekrar temizliği ---
+  // --- Etiket duyarlı tekrar temizliği ---
   List<DuplicateEntry> findDuplicates() {
     final seenMain = <String, WordPair>{};
     final seenPair = <String, WordPair>{};
     final result = <DuplicateEntry>[];
     for (final p in pairs) {
       final m = normalizeTr(p.mainWord);
-      final un = _unordered(m, normalizeTr(p.spyWord));
-      final sameMain = seenMain[m];
-      final samePair = seenPair[un];
+      final t = normalizeTag(p.tag);
+      final mainKey = '$t|$m';
+      final pairKeyStr = '$t|${_unordered(m, normalizeTr(p.spyWord))}';
+
+      final sameMain = seenMain[mainKey];
+      final samePair = seenPair[pairKeyStr];
       if (sameMain != null) {
         result.add(DuplicateEntry(
           keep: sameMain,
@@ -208,8 +318,8 @@ class WordLibrary {
           reason: 'Aynı çift (ters)',
         ));
       } else {
-        seenMain[m] = p;
-        seenPair[un] = p;
+        seenMain[mainKey] = p;
+        seenPair[pairKeyStr] = p;
       }
     }
     return result;
@@ -234,7 +344,8 @@ class WordLibrary {
     var added = 0;
     for (final row in rows) {
       if (row.length < 2) continue;
-      if (addPair(row[0], row[1]) == null) added++;
+      final tag = row.length >= 3 ? row[2] : defaultWordTag;
+      if (addPair(row[0], row[1], tag: tag) == null) added++;
     }
     return added;
   }

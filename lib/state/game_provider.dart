@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
+import '../data/word_repo.dart';
 import '../models/player.dart';
 import '../models/word_pair.dart';
 import '../models/word_library.dart';
@@ -17,6 +19,7 @@ import '../engine/builtin_word_pairs.dart';
 /// Eski sürümlerdeki özel paketler (tek kütüphaneye taşınıp silinir).
 const String _legacyCustomPacksPrefsKey = 'custom_word_packs_v1';
 const String _wordLibraryPrefsKey = 'word_library_v1';
+const String _legacyLibraryMigratedSetting = 'legacy_library_migrated_v1';
 const String _wordReportsPrefsKey = 'word_reports_v1';
 const String _activeGamePrefsKey = 'active_game_v1';
 const int _maxStoredReports = 200;
@@ -28,6 +31,7 @@ const int roundsPerBlock = 10;
 class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   final List<Player> _players = [];
   late WordLibrary _library;
+  WordRepository? _wordRepo;
   final List<WordReport> _reports = [];
   GameSnapshot? _pendingSnapshot;
   late final Future<void> _initFuture;
@@ -88,6 +92,8 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _wordRepo?.close();
+    _wordRepo = null;
     super.dispose();
   }
 
@@ -301,14 +307,52 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // ---------------------------------------------------------------
-  // Kelime Kütüphanesi (TEK kütüphane: ekle / sil / düzenle / tekrar temizle)
+  // Kelime Kütüphanesi (seed.db + user.db birleşik; hata durumunda Prefs yedeği)
   // ---------------------------------------------------------------
   WordLibrary get library => _library;
   List<WordPair> get libraryPairs => _library.pairs;
   int get libraryPairCount => _library.length;
 
-  String? addLibraryPair(String mainWord, String spyWord) {
-    final error = _library.addPair(mainWord, spyWord);
+  void _refreshLibraryFromRepo() {
+    final repo = _wordRepo;
+    if (repo == null) return;
+    final pairs = repo.loadMergedPairs();
+    final userCount = repo.countUserPairs();
+    final removedCount = repo.countRemovedBuiltinPairs();
+    final builtinTotal = (pairs.length - userCount) + removedCount;
+    _library = WordLibrary.fromSnapshot(
+      pairs: pairs,
+      builtinTotal: builtinTotal,
+      removedBuiltinCount: removedCount,
+      userPairCount: userCount,
+    );
+  }
+
+  String? addLibraryPair(
+    String mainWord,
+    String spyWord, {
+    String tag = defaultWordTag,
+  }) {
+    final effectiveTag = normalizeTag(tag);
+    final repo = _wordRepo;
+    if (repo != null) {
+      final error = _library.validate(mainWord, spyWord, tag: effectiveTag);
+      if (error != null) return error;
+
+      final pair = createWordPair(mainWord, spyWord, tag: effectiveTag);
+      try {
+        repo.addUserPair(pair);
+      } on SqliteException {
+        return 'Bu etikette aynı ana kelime zaten var.';
+      } on ArgumentError catch (e) {
+        return e.message.toString();
+      }
+      _refreshLibraryFromRepo();
+      notifyListeners();
+      return null;
+    }
+
+    final error = _library.addPair(mainWord, spyWord, tag: effectiveTag);
     if (error == null) {
       _persistLibrary();
       notifyListeners();
@@ -316,8 +360,54 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
     return error;
   }
 
-  String? replaceLibraryPair(String pairId, String mainWord, String spyWord) {
-    final error = _library.replacePair(pairId, mainWord, spyWord);
+  String? replaceLibraryPair(
+    String pairId,
+    String mainWord,
+    String spyWord, {
+    String? tag,
+  }) {
+    final existing = _library.findById(pairId);
+    if (existing == null) return 'Çift bulunamadı.';
+    final effectiveTag = normalizeTag(tag ?? existing.tag);
+
+    final repo = _wordRepo;
+    if (repo != null) {
+      final error = _library.validate(
+        mainWord,
+        spyWord,
+        tag: effectiveTag,
+        ignoreId: pairId,
+      );
+      if (error != null) return error;
+
+      final updated = existing.copyWith(
+        mainWord: mainWord.trim(),
+        spyWord: spyWord.trim(),
+        tag: effectiveTag,
+      );
+      try {
+        if (existing.isBuiltin) {
+          repo.editSeedPair(updated);
+        } else {
+          repo.updateUserPair(updated);
+        }
+      } on SqliteException {
+        return 'Bu etikette aynı ana kelime zaten var.';
+      } on ArgumentError catch (e) {
+        return e.message.toString();
+      }
+      _engine?.removeFromPool(pairId);
+      _refreshLibraryFromRepo();
+      notifyListeners();
+      return null;
+    }
+
+    final error = _library.replacePair(
+      pairId,
+      mainWord,
+      spyWord,
+      tag: effectiveTag,
+    );
     if (error == null) {
       _engine?.removeFromPool(pairId);
       _persistLibrary();
@@ -327,6 +417,21 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   WordPair? removeLibraryPair(String pairId) {
+    final repo = _wordRepo;
+    if (repo != null) {
+      final existing = _library.findById(pairId);
+      if (existing == null) return null;
+      if (existing.isBuiltin) {
+        repo.hideSeedPair(pairId);
+      } else {
+        repo.deleteUserPair(pairId);
+      }
+      _engine?.removeFromPool(pairId);
+      _refreshLibraryFromRepo();
+      notifyListeners();
+      return existing;
+    }
+
     final removed = _library.removePair(pairId);
     if (removed != null) {
       _engine?.removeFromPool(pairId);
@@ -337,6 +442,34 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void restoreLibraryPair(WordPair pair) {
+    final repo = _wordRepo;
+    if (repo != null) {
+      if (_library.findById(pair.id) != null) return;
+      if (_library.findConflict(
+            pair.mainWord,
+            pair.spyWord,
+            tag: pair.tag,
+            ignoreId: pair.id,
+          ) !=
+          null) {
+        return;
+      }
+      try {
+        if (pair.isBuiltin) {
+          repo.restoreSeedPair(pair);
+        } else {
+          repo.addUserPair(pair);
+        }
+      } on SqliteException {
+        return;
+      } on ArgumentError {
+        return;
+      }
+      _refreshLibraryFromRepo();
+      notifyListeners();
+      return;
+    }
+
     _library.restorePair(pair);
     _persistLibrary();
     notifyListeners();
@@ -346,6 +479,23 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   int removeLibraryDuplicates() {
     final dups = _library.findDuplicates();
+    if (dups.isEmpty) return 0;
+
+    final repo = _wordRepo;
+    if (repo != null) {
+      for (final d in dups) {
+        if (d.remove.isBuiltin) {
+          repo.hideSeedPair(d.remove.id);
+        } else {
+          repo.deleteUserPair(d.remove.id);
+        }
+        _engine?.removeFromPool(d.remove.id);
+      }
+      _refreshLibraryFromRepo();
+      notifyListeners();
+      return dups.length;
+    }
+
     for (final d in dups) {
       _engine?.removeFromPool(d.remove.id);
     }
@@ -358,12 +508,127 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void resetLibrary() {
+    final repo = _wordRepo;
+    if (repo != null) {
+      repo.resetLibrary();
+      _refreshLibraryFromRepo();
+      notifyListeners();
+      return;
+    }
     _library.resetToDefault();
     _persistLibrary();
     notifyListeners();
   }
 
   Future<void> _loadLibraryFromDisk() async {
+    try {
+      final repo = await WordRepository.open();
+      _wordRepo = repo;
+      await _migrateLegacyLibraryToRepo(repo);
+      _refreshLibraryFromRepo();
+      notifyListeners();
+      return;
+    } catch (e, st) {
+      debugPrint(
+        'WordRepository açılamadı, SharedPreferences yedeğine geçiliyor: $e\n$st',
+      );
+    }
+    await _loadLibraryFromPrefs();
+  }
+
+  Future<void> _migrateLegacyLibraryToRepo(WordRepository repo) async {
+    if (repo.getSetting(_legacyLibraryMigratedSetting) == '1') return;
+
+    _prefs ??= await SharedPreferences.getInstance();
+    final rawLibrary = _prefs!.getString(_wordLibraryPrefsKey);
+    final rawLegacyPacks = _prefs!.getString(_legacyCustomPacksPrefsKey);
+
+    try {
+      if (rawLibrary != null) {
+        final decoded = jsonDecode(rawLibrary) as Map<String, dynamic>;
+        final removedRaw = decoded['removed'];
+        if (removedRaw is List) {
+          final removedKeys = removedRaw.whereType<String>().toSet();
+          if (removedKeys.isNotEmpty) {
+            for (final seedPair in repo.loadMergedPairs()) {
+              if (seedPair.isBuiltin && removedKeys.contains(seedPair.key)) {
+                repo.hideSeedPair(seedPair.id);
+              }
+            }
+          }
+        }
+
+        final addedRaw = decoded['added'];
+        if (addedRaw is List) {
+          final currentPairs = repo.loadMergedPairs();
+          final tempLib = WordLibrary.fromSnapshot(
+            pairs: currentPairs,
+            builtinTotal: currentPairs.length,
+            removedBuiltinCount: repo.countRemovedBuiltinPairs(),
+            userPairCount: repo.countUserPairs(),
+          );
+          for (final item in addedRaw) {
+            try {
+              final parsed = WordPair.fromJson(item as Map<String, dynamic>);
+              if (tempLib.validate(
+                    parsed.mainWord,
+                    parsed.spyWord,
+                    tag: parsed.tag,
+                  ) !=
+                  null) {
+                continue;
+              }
+              final created = createWordPair(
+                parsed.mainWord,
+                parsed.spyWord,
+                id: parsed.id,
+                tag: parsed.tag,
+              );
+              repo.addUserPair(created);
+              tempLib.addPair(
+                created.mainWord,
+                created.spyWord,
+                tag: created.tag,
+              );
+            } catch (_) {
+              continue;
+            }
+          }
+        }
+      } else if (rawLegacyPacks != null) {
+        final currentPairs = repo.loadMergedPairs();
+        final tempLib = WordLibrary.fromSnapshot(
+          pairs: currentPairs,
+          builtinTotal: currentPairs.length,
+          removedBuiltinCount: repo.countRemovedBuiltinPairs(),
+          userPairCount: repo.countUserPairs(),
+        );
+        for (final pack in jsonDecode(rawLegacyPacks) as List<dynamic>) {
+          for (final p
+              in (pack as Map<String, dynamic>)['pairs'] as List<dynamic>) {
+            try {
+              final pm = p as Map<String, dynamic>;
+              final main = pm['mainWord'] as String;
+              final spy = pm['spyWord'] as String;
+              if (tempLib.validate(main, spy, tag: defaultWordTag) != null) {
+                continue;
+              }
+              final created = createWordPair(main, spy, tag: defaultWordTag);
+              repo.addUserPair(created);
+              tempLib.addPair(main, spy, tag: defaultWordTag);
+            } catch (_) {
+              continue;
+            }
+          }
+        }
+      }
+      repo.setSetting(_legacyLibraryMigratedSetting, '1');
+    } catch (e, st) {
+      debugPrint('Eski kelime kütüphanesi taşıma hatası: $e\n$st');
+    }
+  }
+
+  Future<void> _loadLibraryFromPrefs() async {
     _prefs ??= await SharedPreferences.getInstance();
     final raw = _prefs!.getString(_wordLibraryPrefsKey);
     if (raw != null) {

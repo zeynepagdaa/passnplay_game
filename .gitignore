@@ -49,3 +49,6 @@ app.*.map.json
 
 android/key.properties
 **/*.jks
+
+*.db
+!assets/db/seed.db

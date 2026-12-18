@@ -120,6 +120,7 @@ class _DealingScreenState extends State<DealingScreen>
                   : GameCard(
                       playerName: player.name,
                       word: assignment.word,
+                      tag: assignment.word == null ? null : round.wordPair.tag,
                       onConfirm: () {
                         provider.confirmCardViewed(playerId);
                         setState(() => _isCardRevealed = false);
