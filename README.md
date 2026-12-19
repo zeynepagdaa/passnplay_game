@@ -1,6 +1,6 @@
 # Casus Kim?
 
-Casus Kim? çevrimdışı bir parti oyunudur.
+Casus Kim? dijital bir kutu oyunudur.
 Flutter ile geliştirilmiştir.
 Oyuncular tek telefonu elden ele geçirir.
 İnternet bağlantısı gerekmez.
