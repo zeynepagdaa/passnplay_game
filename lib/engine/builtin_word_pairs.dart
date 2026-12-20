@@ -1,7 +1,3 @@
-// builtin_word_pairs.dart
-// -----------------------------------------------------------------------
-// TEK BLOK dahili kelime kütüphanesi (1020 çift, 2040 benzersiz terim).
-//
 // Kurallar:
 //  - Hiçbir kelime/ifade havuzda ikinci kez geçmez (ana ve siyah kelimeler dahil).
 //  - Bir çiftte iki kelime birbirini kapsamaz ve ortak sözcük içermez.
@@ -1071,5 +1067,5 @@ const List<List<String>> builtinWordPairsRaw = [
   ['Zindan', 'Hisar'],
 ];
 
-/// Ham çift listesinden [WordLibrary] için kaynak listesi sağlar.
+
 List<List<String>> get builtinWordPairsSource => builtinWordPairsRaw;
