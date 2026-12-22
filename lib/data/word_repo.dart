@@ -22,14 +22,43 @@ class WordPackInfo {
   });
 }
 
+/// Kütüphanenin tek geçişte, TUTARLI okunmuş hâli.
+///
+/// Sayılar çiftlerle aynı okumadan türetilir; seed güncellendiğinde sahipsiz
+/// kalmış (artık seed'de olmayan) override kayıtları `hiddenCount`u şişirmez.
+class LibrarySnapshot {
+  final List<WordPair> pairs;
+
+  /// Seed paketindeki toplam dahili çift (gizlenenler dahil).
+  final int builtinTotal;
+
+  /// Gerçekten gizlenmiş dahili çift sayısı (seed'de var olanlar).
+  final int hiddenCount;
+
+  /// Kullanıcının eklediği çift sayısı.
+  final int userCount;
+
+  const LibrarySnapshot({
+    required this.pairs,
+    required this.builtinTotal,
+    required this.hiddenCount,
+    required this.userCount,
+  });
+}
+
 /// Salt okunur `seed.db` ile yazılabilir `user.db` veritabanlarını birleştirir.
 class WordRepository {
   final Database _seedDb;
   final Database _userDb;
   final bool _ownsSeedDb;
+  final bool _seedHasSortOrder;
+  final bool _seedHasLegacyId;
+  int _txDepth = 0;
 
   WordRepository._(this._seedDb, this._userDb, {required bool ownsSeedDb})
-      : _ownsSeedDb = ownsSeedDb;
+      : _ownsSeedDb = ownsSeedDb,
+        _seedHasSortOrder = _hasColumn(_seedDb, 'word_pairs', 'sort_order'),
+        _seedHasLegacyId = _hasColumn(_seedDb, 'word_pairs', 'legacy_id');
 
   /// Birim testlerinde bellek içi (`sqlite3.openInMemory()`) bağlantılarla kullanım için.
   factory WordRepository.fromDatabases({
@@ -38,13 +67,20 @@ class WordRepository {
   }) =>
       WordRepository._(seedDb, userDb, ownsSeedDb: false);
 
-  /// Uygulama çalışma zamanında `seed.db` (salt okunur) ve `user.db` açar.
+  /// Uygulama çalışma zamanında `seed.db` (salt okunur) ve `user.db` açar,
+  /// ardından seed bakımını (kimlik göçü + sahipsiz kayıt temizliği) çalıştırır.
   static Future<WordRepository> open() async {
     final seedFile = await SeedDatabase.ensureInstalled();
     final seedDb = sqlite3.open(seedFile.path, mode: OpenMode.readOnly);
     try {
       final userDb = await UserDatabase.open();
-      return WordRepository._(seedDb, userDb, ownsSeedDb: true);
+      final repo = WordRepository._(seedDb, userDb, ownsSeedDb: true);
+      try {
+        repo.runMaintenance();
+      } catch (_) {
+        // Bakım başarısız olsa da kütüphane kullanılabilir kalmalı.
+      }
+      return repo;
     } catch (_) {
       seedDb.close();
       rethrow;
@@ -58,6 +94,43 @@ class WordRepository {
       _seedDb.close();
     }
   }
+
+  static bool _hasColumn(Database db, String table, String column) {
+    try {
+      return db
+          .select('PRAGMA table_info($table)')
+          .any((row) => row['name'] == column);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // İşlem (transaction) yardımcısı
+  // ---------------------------------------------------------------
+
+  /// [body]'yi tek bir atomik işlemde çalıştırır: hata olursa HİÇBİR değişiklik
+  /// kalmaz. İç içe çağrılabilir (SAVEPOINT).
+  T transaction<T>(T Function() body) {
+    final name = 'sp_$_txDepth';
+    _userDb.execute('SAVEPOINT $name');
+    _txDepth++;
+    try {
+      final result = body();
+      _userDb.execute('RELEASE $name');
+      return result;
+    } catch (_) {
+      _userDb.execute('ROLLBACK TO $name');
+      _userDb.execute('RELEASE $name');
+      rethrow;
+    } finally {
+      _txDepth--;
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // Okuma
+  // ---------------------------------------------------------------
 
   List<WordPackInfo> loadPacks() {
     final result = <WordPackInfo>[];
@@ -101,8 +174,9 @@ class WordRepository {
     return result;
   }
 
-  /// Dahili paket çiftlerini `seed_word_overrides` ile birleştirip kullanıcı çiftlerini ekler.
-  List<WordPair> loadMergedPairs({
+  /// Dahili paket çiftlerini `seed_word_overrides` ile birleştirip kullanıcı
+  /// çiftlerini ekler; sayıları aynı okumadan türetir.
+  LibrarySnapshot loadSnapshot({
     String seedPackId = defaultSeedPackId,
     String userPackId = defaultUserPackId,
   }) {
@@ -120,21 +194,29 @@ class WordRepository {
       for (final row in overrideRows) row['seed_pair_id'] as String: row,
     };
 
+    // Görünme sırası seed'deki sort_order'dır (kimlik artık içerikten türer,
+    // sırayı belirlemez). Eski seed'lerde sütun yoksa kimliğe göre sıralanır.
+    final order = _seedHasSortOrder ? 'sort_order, id' : 'id';
     final seedRows = _seedDb.select(
       '''
       SELECT id, main_word, spy_word, tag
       FROM word_pairs
       WHERE pack_id = ?
-      ORDER BY id
+      ORDER BY $order
       ''',
       [seedPackId],
     );
+
+    var hidden = 0;
     for (final row in seedRows) {
       final id = row['id'] as String;
       final override = overrides[id];
       if (override != null) {
         final action = override['action'] as String;
-        if (action == 'hide') continue;
+        if (action == 'hide') {
+          hidden++;
+          continue;
+        }
         pairs.add(
           WordPair(
             id: id,
@@ -178,8 +260,20 @@ class WordRepository {
       );
     }
 
-    return pairs;
+    return LibrarySnapshot(
+      pairs: pairs,
+      builtinTotal: seedRows.length,
+      hiddenCount: hidden,
+      userCount: userRows.length,
+    );
   }
+
+  /// Geriye dönük uyumluluk: sadece çiftler.
+  List<WordPair> loadMergedPairs({
+    String seedPackId = defaultSeedPackId,
+    String userPackId = defaultUserPackId,
+  }) =>
+      loadSnapshot(seedPackId: seedPackId, userPackId: userPackId).pairs;
 
   int countUserPairs({String userPackId = defaultUserPackId}) {
     final rows = _userDb.select(
@@ -189,17 +283,25 @@ class WordRepository {
     return rows.first['cnt'] as int;
   }
 
+  /// Gerçekten gizlenmiş dahili çift sayısı. Seed'de artık bulunmayan
+  /// (sahipsiz) kayıtlar sayılmaz.
   int countRemovedBuiltinPairs({String seedPackId = defaultSeedPackId}) {
-    final rows = _userDb.select(
+    final hidden = _userDb.select(
       '''
-      SELECT COUNT(*) AS cnt
+      SELECT seed_pair_id
       FROM seed_word_overrides
       WHERE seed_pack_id = ? AND action = 'hide'
       ''',
       [seedPackId],
     );
-    return rows.first['cnt'] as int;
+    if (hidden.isEmpty) return 0;
+    final seedIds = _seedIdSet(seedPackId);
+    return hidden.where((r) => seedIds.contains(r['seed_pair_id'])).length;
   }
+
+  // ---------------------------------------------------------------
+  // Kullanıcı çiftleri
+  // ---------------------------------------------------------------
 
   void addUserPair(
     WordPair pair, {
@@ -208,24 +310,27 @@ class WordRepository {
   }) {
     final validated = _validate(pair.mainWord, pair.spyWord, pair.tag);
     final now = DateTime.now().millisecondsSinceEpoch;
-    _ensureUserPack(userPackId, name: userPackName);
-    _userDb.execute(
-      '''
-      INSERT INTO user_word_pairs (
-        id, pack_id, main_word, spy_word, main_norm, tag, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ''',
-      [
-        pair.id,
-        userPackId,
-        validated.main,
-        validated.spy,
-        validated.mainNorm,
-        validated.tag,
-        now,
-        now,
-      ],
-    );
+    // Paket + çift tek işlemde: ikinci ifade düşerse paket de geri alınır.
+    transaction(() {
+      _ensureUserPack(userPackId, name: userPackName);
+      _userDb.execute(
+        '''
+        INSERT INTO user_word_pairs (
+          id, pack_id, main_word, spy_word, main_norm, tag, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ''',
+        [
+          pair.id,
+          userPackId,
+          validated.main,
+          validated.spy,
+          validated.mainNorm,
+          validated.tag,
+          now,
+          now,
+        ],
+      );
+    });
   }
 
   void updateUserPair(WordPair pair) {
@@ -252,10 +357,26 @@ class WordRepository {
     _userDb.execute('DELETE FROM user_word_pairs WHERE id = ?', [pairId]);
   }
 
+  /// Birden çok kullanıcı çiftini TEK işlemde siler (ya hepsi ya hiçbiri).
+  void deleteUserPairs(Iterable<String> pairIds) {
+    transaction(() {
+      for (final id in pairIds) {
+        deleteUserPair(id);
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Dahili (seed) çiftler üzerindeki kullanıcı değişiklikleri
+  // ---------------------------------------------------------------
+
   void editSeedPair(
     WordPair pair, {
     String seedPackId = defaultSeedPackId,
   }) {
+    if (!seedPairExistsById(pair.id, seedPackId: seedPackId)) {
+      throw ArgumentError('Dahili çift bulunamadı.');
+    }
     final validated = _validate(pair.mainWord, pair.spyWord, pair.tag);
     if (_matchesOriginalSeed(pair.id, validated.main, validated.spy, validated.tag)) {
       _deleteSeedOverride(pair.id);
@@ -289,10 +410,13 @@ class WordRepository {
     );
   }
 
-  void hideSeedPair(
+  /// Dahili çifti gizler. Seed'de olmayan bir kimlik için sahipsiz kayıt
+  /// OLUŞTURMAZ; uygulandıysa true döner.
+  bool hideSeedPair(
     String seedPairId, {
     String seedPackId = defaultSeedPackId,
   }) {
+    if (!seedPairExistsById(seedPairId, seedPackId: seedPackId)) return false;
     final now = DateTime.now().millisecondsSinceEpoch;
     _userDb.execute(
       '''
@@ -310,6 +434,22 @@ class WordRepository {
       ''',
       [seedPairId, seedPackId, now],
     );
+    return true;
+  }
+
+  /// Birden çok dahili çifti TEK işlemde gizler (ya hepsi ya hiçbiri).
+  /// Gizlenen çift sayısını döndürür.
+  int hideSeedPairs(
+    Iterable<String> seedPairIds, {
+    String seedPackId = defaultSeedPackId,
+  }) {
+    return transaction(() {
+      var count = 0;
+      for (final id in seedPairIds) {
+        if (hideSeedPair(id, seedPackId: seedPackId)) count++;
+      }
+      return count;
+    });
   }
 
   /// Snackbar "GERİ AL" için: orijinal dahili kayda eşitse override'ı siler,
@@ -325,8 +465,7 @@ class WordRepository {
     String seedPackId = defaultSeedPackId,
     String userPackId = defaultUserPackId,
   }) {
-    _userDb.execute('BEGIN;');
-    try {
+    transaction(() {
       _userDb.execute(
         'DELETE FROM seed_word_overrides WHERE seed_pack_id = ?',
         [seedPackId],
@@ -335,13 +474,8 @@ class WordRepository {
         'DELETE FROM user_word_pairs WHERE pack_id = ?',
         [userPackId],
       );
-      _userDb.execute('COMMIT;');
-    } catch (_) {
-      _userDb.execute('ROLLBACK;');
-      rethrow;
-    }
+    });
   }
-
 
   void restoreHiddenSeedPairs({String seedPackId = defaultSeedPackId}) {
     _userDb.execute(
@@ -403,7 +537,6 @@ class WordRepository {
     );
   }
 
-
   bool seedPairExistsById(
     String seedPairId, {
     String seedPackId = defaultSeedPackId,
@@ -415,7 +548,6 @@ class WordRepository {
     return rows.isNotEmpty;
   }
 
-  
   /// Tek bir gizlenmiş standart çifti geri yükler.
   void restoreHiddenSeedPair(
     String seedPairId, {
@@ -430,6 +562,118 @@ class WordRepository {
     );
   }
 
+  // ---------------------------------------------------------------
+  // Seed bakımı: kimlik göçü ve sahipsiz kayıt temizliği
+  // ---------------------------------------------------------------
+
+  /// Seed güncellemesi sonrası bakım. Açılışta bir kez çalıştırılır; tekrar
+  /// çalıştırmak zararsızdır (idempotent).
+  ({int remapped, int pruned}) runMaintenance({
+    String seedPackId = defaultSeedPackId,
+  }) {
+    final remapped = remapLegacySeedIds(seedPackId: seedPackId);
+    final pruned = pruneOrphanOverrides(seedPackId: seedPackId);
+    return (remapped: remapped, pruned: pruned);
+  }
+
+  /// Eski sıra numaralı kimlikleri (`builtin_default:0042`) seed'in
+  /// `legacy_id` sütunu üzerinden yeni, içerikten türeyen kimliklere çevirir.
+  /// Böylece sürüm yükseltmesi kullanıcının gizle/düzenle kayıtlarını korur.
+  int remapLegacySeedIds({String seedPackId = defaultSeedPackId}) {
+    if (!_seedHasLegacyId) return 0;
+    return transaction(() {
+      final ids = _userDb
+          .select(
+            'SELECT seed_pair_id FROM seed_word_overrides WHERE seed_pack_id = ?',
+            [seedPackId],
+          )
+          .map((r) => r['seed_pair_id'] as String)
+          .toList();
+      if (ids.isEmpty) return 0;
+
+      final seedIds = _seedIdSet(seedPackId);
+      var changed = 0;
+      for (final oldId in ids) {
+        if (seedIds.contains(oldId)) continue;
+        final match = _seedDb.select(
+          'SELECT id FROM word_pairs WHERE pack_id = ? AND legacy_id = ? LIMIT 1',
+          [seedPackId, oldId],
+        );
+        if (match.isEmpty) continue;
+        final newId = match.first['id'] as String;
+        final clash = _userDb.select(
+          'SELECT 1 FROM seed_word_overrides WHERE seed_pair_id = ?',
+          [newId],
+        );
+        if (clash.isEmpty) {
+          _userDb.execute(
+            'UPDATE seed_word_overrides SET seed_pair_id = ? WHERE seed_pair_id = ?',
+            [newId, oldId],
+          );
+        } else {
+          _deleteSeedOverride(oldId);
+        }
+        changed++;
+      }
+      return changed;
+    });
+  }
+
+  /// Seed'de artık var olmayan çiftlere ait override kayıtlarını siler.
+  /// Seed okunamıyor ya da boşsa HİÇBİR ŞEY silmez (kullanıcı verisini korur).
+  int pruneOrphanOverrides({String seedPackId = defaultSeedPackId}) {
+    final seedIds = _seedIdSet(seedPackId);
+    if (seedIds.isEmpty) return 0;
+    return transaction(() {
+      final rows = _userDb.select(
+        'SELECT seed_pair_id FROM seed_word_overrides WHERE seed_pack_id = ?',
+        [seedPackId],
+      );
+      var deleted = 0;
+      for (final row in rows) {
+        final id = row['seed_pair_id'] as String;
+        if (!seedIds.contains(id)) {
+          _deleteSeedOverride(id);
+          deleted++;
+        }
+      }
+      return deleted;
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Ayarlar
+  // ---------------------------------------------------------------
+
+  String? getSetting(String key) {
+    final rows = _userDb.select(
+      'SELECT value FROM app_settings WHERE key = ?',
+      [key],
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['value'] as String;
+  }
+
+  void setSetting(String key, String value) {
+    _userDb.execute(
+      '''
+      INSERT INTO app_settings (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      ''',
+      [key, value],
+    );
+  }
+
+  // ---------------------------------------------------------------
+  // İç yardımcılar
+  // ---------------------------------------------------------------
+
+  Set<String> _seedIdSet(String seedPackId) {
+    return _seedDb
+        .select('SELECT id FROM word_pairs WHERE pack_id = ?', [seedPackId])
+        .map((r) => r['id'] as String)
+        .toSet();
+  }
 
   void _ensureUserPack(String packId, {required String name}) {
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -465,26 +709,6 @@ class WordRepository {
         row['spy_word'] as String == spy &&
         normalizeTag((row['tag'] as String?) ?? defaultWordTag) == tag;
   }
-
-  String? getSetting(String key) {
-  final rows = _userDb.select(
-    'SELECT value FROM app_settings WHERE key = ?',
-    [key],
-  );
-  if (rows.isEmpty) return null;
-  return rows.first['value'] as String;
-}
-
-void setSetting(String key, String value) {
-  _userDb.execute(
-    '''
-    INSERT INTO app_settings (key, value) VALUES (?, ?)
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value
-    ''',
-    [key, value],
-  );
-}
-
 
   ({String main, String spy, String mainNorm, String tag}) _validate(
     String rawMain,

@@ -521,94 +521,185 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
 
- void restoreHiddenBuiltinPairs() {
+  void restoreHiddenBuiltinPairs() {
     final repo = _wordRepo;
     if (repo != null) {
-      repo.restoreHiddenSeedPairs();
+      try {
+        repo.restoreHiddenSeedPairs();
+      } on SqliteException catch (e, st) {
+        debugPrint('Gizlenen standart çiftler geri yüklenemedi: $e\n$st');
+        return;
+      }
       _refreshLibraryFromRepo();
       for (final r in List<WordReport>.from(_reports)) {
-        if (r.removedFromLibrary && repo.hasSeedPair(r.mainWord, r.spyWord)) {
-          _markReportRestored(r.pairKey, notify: false);
+        if (!r.removedFromLibrary) continue;
+        final isSeedReport = r.isBuiltin == true ||
+            (r.isBuiltin == null &&
+                (r.pairId != null
+                    ? (repo.seedPairExistsById(r.pairId!) ||
+                        repo.hasSeedPair(r.mainWord, r.spyWord))
+                    : repo.hasSeedPair(r.mainWord, r.spyWord)));
+        if (isSeedReport) {
+          _markReportRestored(r, notify: false);
         }
       }
       notifyListeners();
       return;
     }
+
     _library.restoreHiddenBuiltins();
     _persistLibrary();
     for (final r in List<WordReport>.from(_reports)) {
-      if (r.removedFromLibrary) {
-        _markReportRestored(r.pairKey, notify: false);
+      if (!r.removedFromLibrary) continue;
+      final isBuiltinReport = r.isBuiltin == true ||
+          (r.isBuiltin == null &&
+              _library.pairs.any((p) => p.isBuiltin && p.key == r.pairKey));
+      if (isBuiltinReport) {
+        _markReportRestored(r, notify: false);
       }
     }
     notifyListeners();
   }
 
-  /// Şikayet edilip paketten çıkarılan bir çifti geri yükler.
+  /// Şikayet edilip paketten çıkarılan bir çifti ID ve etiketiyle geri yükler.
   /// Başarılıysa `null`, çakışma veya hata varsa kısa bir mesaj döner.
   String? restoreReportedWord(WordReport report) {
     final repo = _wordRepo;
     if (repo != null) {
-      final hiddenSeedId = repo.findHiddenSeedPairId(
-        report.mainWord,
-        report.spyWord,
-      );
-      if (hiddenSeedId != null) {
-        repo.restoreHiddenSeedPair(hiddenSeedId);
-      } else if (!repo.hasSeedPair(report.mainWord, report.spyWord)) {
-        final alreadyExists = _library.pairs.any(
-          (p) =>
-              normalizeTr(p.mainWord) == normalizeTr(report.mainWord) &&
-              normalizeTr(p.spyWord) == normalizeTr(report.spyWord),
-        );
-        if (!alreadyExists) {
-          final err = _library.validate(report.mainWord, report.spyWord);
-          if (err != null) return err;
-          try {
-            repo.addUserPair(createWordPair(report.mainWord, report.spyWord));
-          } on SqliteException {
-            return 'Kelime geri yüklenemedi.';
-          } on ArgumentError catch (e) {
-            return e.message.toString();
+      final pairId = report.pairId;
+      final matchesSeedById =
+          pairId != null && repo.seedPairExistsById(pairId);
+      final isSeedReport = report.isBuiltin == true ||
+          matchesSeedById ||
+          (report.isBuiltin == null &&
+              repo.hasSeedPair(report.mainWord, report.spyWord));
+
+      if (isSeedReport) {
+        try {
+          if (matchesSeedById) {
+            if (_library.findById(pairId) == null) {
+              final conflict = _library.findConflict(
+                report.mainWord,
+                report.spyWord,
+                tag: report.tag,
+                ignoreId: pairId,
+              );
+              if (conflict != null) {
+                return conflict.isBuiltin
+                    ? 'Bu kelime veya çift standart pakette zaten var.'
+                    : 'Bu etikette zaten var: "${conflict.mainWord} → ${conflict.spyWord}".';
+              }
+              repo.restoreSeedPair(
+                WordPair(
+                  id: pairId,
+                  mainWord: report.mainWord,
+                  spyWord: report.spyWord,
+                  tag: normalizeTag(report.tag),
+                  isBuiltin: true,
+                ),
+              );
+            }
+          } else {
+            // Eski (v1 sıra numaralı) veya pairId içermeyen standart şikayet
+            final hiddenSeedId = repo.findHiddenSeedPairId(
+              report.mainWord,
+              report.spyWord,
+            );
+            if (hiddenSeedId != null) {
+              repo.restoreHiddenSeedPair(hiddenSeedId);
+            } else if (!repo.hasSeedPair(report.mainWord, report.spyWord)) {
+              return 'Bu standart çift güncel pakette bulunamadı.';
+            }
           }
+        } on SqliteException {
+          return 'Kelime geri yüklenemedi.';
+        } on ArgumentError catch (e) {
+          return e.message.toString();
+        }
+        _refreshLibraryFromRepo();
+        _markReportRestored(report);
+        return null;
+      }
+
+      // Kullanıcının eklediği özel çift (ID ve etiket birebir korunur)
+      final alreadyExists = pairId != null
+          ? _library.findById(pairId) != null
+          : _library.pairs.any(
+              (p) =>
+                  normalizeTr(p.mainWord) == normalizeTr(report.mainWord) &&
+                  normalizeTr(p.spyWord) == normalizeTr(report.spyWord),
+            );
+      if (!alreadyExists) {
+        final err = _library.validate(
+          report.mainWord,
+          report.spyWord,
+          tag: report.tag,
+          ignoreId: pairId,
+        );
+        if (err != null) return err;
+        try {
+          repo.addUserPair(
+            createWordPair(
+              report.mainWord,
+              report.spyWord,
+              id: pairId,
+              tag: report.tag,
+            ),
+          );
+        } on SqliteException {
+          return 'Kelime geri yüklenemedi.';
+        } on ArgumentError catch (e) {
+          return e.message.toString();
         }
       }
       _refreshLibraryFromRepo();
-      _markReportRestored(report.pairKey);
+      _markReportRestored(report);
       return null;
     }
 
     // SharedPreferences yedek modu
-    if (!_library.restoreHiddenBuiltinByKey(report.pairKey)) {
-      final alreadyExists = _library.pairs.any(
-        (p) =>
-            normalizeTr(p.mainWord) == normalizeTr(report.mainWord) &&
-            normalizeTr(p.spyWord) == normalizeTr(report.spyWord),
-      );
+    final restoredBuiltin = _library.restoreHiddenBuiltinByKey(report.pairKey);
+    if (!restoredBuiltin && report.isBuiltin != true) {
+      final alreadyExists = report.pairId != null
+          ? _library.findById(report.pairId!) != null
+          : _library.pairs.any(
+              (p) =>
+                  normalizeTr(p.mainWord) == normalizeTr(report.mainWord) &&
+                  normalizeTr(p.spyWord) == normalizeTr(report.spyWord),
+            );
       if (!alreadyExists) {
-        final err = _library.addPair(report.mainWord, report.spyWord);
+        final err = _library.validate(
+          report.mainWord,
+          report.spyWord,
+          tag: report.tag,
+          ignoreId: report.pairId,
+        );
         if (err != null) return err;
+        _library.restorePair(
+          createWordPair(
+            report.mainWord,
+            report.spyWord,
+            id: report.pairId,
+            tag: report.tag,
+          ),
+        );
       }
     }
     _persistLibrary();
-    _markReportRestored(report.pairKey);
+    _markReportRestored(report);
     return null;
   }
 
-  void _markReportRestored(String pairKey, {bool notify = true}) {
+  void _markReportRestored(WordReport target, {bool notify = true}) {
     var changed = false;
     for (var i = 0; i < _reports.length; i++) {
       final r = _reports[i];
-      if (r.pairKey == pairKey && r.removedFromLibrary) {
-        _reports[i] = WordReport(
-          pairKey: r.pairKey,
-          mainWord: r.mainWord,
-          spyWord: r.spyWord,
-          reason: r.reason,
-          note: r.note,
-          createdAtMs: r.createdAtMs,
-          removedFromLibrary: false,
-        );
+      if (!r.removedFromLibrary) continue;
+      final matches = target.pairId != null
+          ? r.pairId == target.pairId
+          : r.pairKey == target.pairKey;
+      if (matches) {
+        _reports[i] = r.copyWith(removedFromLibrary: false);
         changed = true;
       }
     }
@@ -619,7 +710,6 @@ class GameProvider extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     }
   }
-
 
   Future<void> _loadLibraryFromDisk() async {
     try {
