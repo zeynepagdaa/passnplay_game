@@ -1,4 +1,5 @@
-
+DROP TABLE IF EXISTS word_pairs;
+DROP TABLE IF EXISTS word_packs;
 
 CREATE TABLE word_packs (
     id          TEXT PRIMARY KEY,               -- sabit anahtar: 'builtin_default', 'builtin_kids', 'builtin_halloween'
@@ -11,31 +12,17 @@ CREATE TABLE word_packs (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-DROP TABLE IF EXISTS word_pairs;
-
-
 CREATE TABLE word_pairs (
-    id          TEXT PRIMARY KEY,               -- sabit anahtar: örn. 'builtin_default:0001' veya UUID
+    id          TEXT PRIMARY KEY,               -- kalıcı, İÇERİKTEN türeyen anahtar: 'builtin_default:<sha1(main_norm|spy_norm)[:10]>'
+                                                -- (sıraya bağlı DEĞİL; bkz. tools/generate_seed_sql.py::stable_pair_id)
     pack_id     TEXT NOT NULL REFERENCES word_packs(id) ON DELETE CASCADE,
     main_word   TEXT NOT NULL,
     spy_word    TEXT NOT NULL,
     main_norm   TEXT NOT NULL,                  -- normalizeTr(main_word)
     tag         TEXT NOT NULL DEFAULT 'genel',
+    sort_order  INTEGER NOT NULL DEFAULT 0,     -- listedeki görünme sırası (kimlik sırayı artık belirlemez)
+    legacy_id   TEXT,                           -- eski sıra numaralı kimlik; yalnızca tek seferlik göç için
     UNIQUE (pack_id, main_norm, tag)
 );
-
-
--- tools/seed_data.sql
-INSERT INTO word_packs (id, name, description, is_default, sort_order, is_active)
-VALUES
-    ('builtin_default', 'Genel', 'Varsayılan aile dostu kelime havuzu', TRUE, 0, TRUE)
-ON CONFLICT (id) DO NOTHING;
-
--- Deneme amaçlı örnek kayıtlar (gerçek 1.020 çiftlik havuzu buraya aktaracağız)
-INSERT INTO word_pairs (id, pack_id, main_word, spy_word, main_norm)
-VALUES
-    ('builtin_default:0001', 'builtin_default', 'Kahve', 'Çay', 'kahve'),
-    ('builtin_default:0002', 'builtin_default', 'İstanbul', 'Ankara', 'istanbul')
-ON CONFLICT (id) DO NOTHING;
-
-
+CREATE INDEX idx_word_pairs_pack_order ON word_pairs (pack_id, sort_order);
+CREATE INDEX idx_word_pairs_legacy ON word_pairs (legacy_id);

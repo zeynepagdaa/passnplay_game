@@ -3,18 +3,46 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+/// Şema sürümü N-1'den N'ye geçiş adımı.
+typedef Migration = void Function(Database db);
+
+/// Bozulma (SQLITE_CORRUPT / SQLITE_NOTADB / quick_check hatası) sinyali.
+class _CorruptDatabaseException implements Exception {
+  final String detail;
+  const _CorruptDatabaseException(this.detail);
+  @override
+  String toString() => 'CorruptDatabase: $detail';
+}
+
 /// Kullanıcıya ait yazılabilir SQLite veritabanı (`user.db`).
 ///
 /// Yerleşik `seed.db` dosyasından ayrı tutulur; uygulama veya kelime havuzu
 /// güncellendiğinde kullanıcı verileri korunur.
+///
+/// Sağlamlık kuralları:
+///  * Şema değişikliği = [_migrations] listesine YENİ bir adım eklemek. Her adım
+///    kendi işleminde (transaction) çalışır; hata olursa geri alınır ve
+///    `user_version` değişmez.
+///  * Dosya bozuksa SİLİNMEZ: `user.db.corrupt-<zaman>` adıyla karantinaya alınır
+///    ve temiz bir veritabanı oluşturulur (bkz. [lastRecoveryNote]).
+///  * Uygulamadan DAHA YENİ bir şema (sürüm düşürme) bozulma sayılmaz: veri
+///    korunur ve [StateError] fırlatılır.
 class UserDatabase {
   UserDatabase._();
 
   static const String fileName = 'user.db';
-  static const int schemaVersion = 1;
+
+  /// Sürüm N'ye geçiş adımı `_migrations[N - 1]`dir.
+  static final List<Migration> _migrations = [_createSchemaV1];
+
+  /// Güncel şema sürümü (= adım sayısı).
+  static int get schemaVersion => _migrations.length;
 
   static Database? _db;
   static Future<Database>? _opening;
+
+  /// Son açılışta bozuk dosya karantinaya alındıysa açıklaması, aksi halde null.
+  static String? lastRecoveryNote;
 
   /// Tekil `user.db` bağlantısını açar; ilk açılışta tabloları oluşturur.
   static Future<Database> open() async {
@@ -40,39 +68,85 @@ class UserDatabase {
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
+    return openAt('${dir.path}${Platform.pathSeparator}$fileName');
+  }
 
-    final file = File('${dir.path}${Platform.pathSeparator}$fileName');
-    final db = sqlite3.open(file.path);
-
+  /// Verilen yoldaki veritabanını açar, bütünlüğünü doğrular ve şemayı günceller.
+  /// Bozuk dosya karantinaya alınıp temiz bir veritabanı oluşturulur.
+  static Database openAt(String path) {
     try {
+      return _openChecked(path);
+    } on _CorruptDatabaseException catch (e) {
+      return _recover(path, e.detail);
+    } on SqliteException catch (e) {
+      if (!_isCorruption(e)) rethrow;
+      return _recover(path, e.message);
+    }
+  }
+
+  static Database _recover(String path, String detail) {
+    final moved = _quarantine(path);
+    lastRecoveryNote = 'user.db bozuktu ($detail). '
+        '${moved == null ? 'Dosya taşınamadı' : 'Dosya "$moved" olarak ayrıldı'}; '
+        'temiz bir veritabanı oluşturuldu.';
+    return _openChecked(path); // ikinci denemede de hata olursa yukarı fırlar
+  }
+
+  static Database _openChecked(String path) {
+    final db = sqlite3.open(path);
+    try {
+      // Bozuk/yanlış dosyada ilk ifade SQLITE_NOTADB / SQLITE_CORRUPT ile düşer.
+      final check = db.select('PRAGMA quick_check;');
+      final verdict = check.isEmpty ? 'ok' : '${check.first.values.first}';
+      if (verdict != 'ok') throw _CorruptDatabaseException(verdict);
       db.execute('PRAGMA journal_mode = WAL;');
       migrate(db);
       return db;
-      } catch (_) {
-  db.close();
-  rethrow;
-      }
+    } catch (_) {
+      db.close();
+      rethrow;
+    }
   }
 
-  /// Bağlantı ayarlarını uygular ve şema sürümünü günceller.
-  /// Birim testlerinde `sqlite3.openInMemory()` ile doğrudan çağrılabilir.
-  static void migrate(Database db) {
+  /// SQLITE_CORRUPT (11) ve SQLITE_NOTADB (26).
+  static bool _isCorruption(SqliteException e) =>
+      e.resultCode == 11 || e.resultCode == 26;
+
+  static String? _quarantine(String path) {
+    final target = '$path.corrupt-${DateTime.now().millisecondsSinceEpoch}';
+    try {
+      File(path).renameSync(target);
+      for (final ext in const ['-wal', '-shm']) {
+        final side = File('$path$ext');
+        if (side.existsSync()) side.renameSync('$target$ext');
+      }
+      return target;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Bağlantı ayarlarını uygular ve şemayı güncel sürüme getirir.
+  /// Birim testlerinde `sqlite3.openInMemory()` ile doğrudan çağrılabilir;
+  /// [migrations] ile test için özel adım listesi verilebilir.
+  static void migrate(Database db, {List<Migration>? migrations}) {
+    final steps = migrations ?? _migrations;
     db.execute('PRAGMA foreign_keys = ON;');
     db.execute('PRAGMA busy_timeout = 5000;');
 
-    final currentVersion = db.userVersion;
-    if (currentVersion > schemaVersion) {
+    final current = db.userVersion;
+    if (current > steps.length) {
       throw StateError(
-        'user.db şema sürümü ($currentVersion) uygulama sürümünden '
-        '($schemaVersion) daha yeni.',
+        'user.db şema sürümü ($current) uygulama sürümünden '
+        '(${steps.length}) daha yeni.',
       );
     }
 
-    if (currentVersion < 1) {
-      db.execute('BEGIN;');
+    for (var v = current; v < steps.length; v++) {
+      db.execute('BEGIN IMMEDIATE;');
       try {
-        _createSchemaV1(db);
-        db.userVersion = 1;
+        steps[v](db);
+        db.userVersion = v + 1;
         db.execute('COMMIT;');
       } catch (_) {
         db.execute('ROLLBACK;');
@@ -82,10 +156,10 @@ class UserDatabase {
   }
 
   /// Açık bağlantıyı kapatır (test ve kapanış temizliği için).
- static void close() {
-  _db?.close();
-  _db = null;
-}
+  static void close() {
+    _db?.close();
+    _db = null;
+  }
 
   static void _createSchemaV1(Database db) {
     db.execute('''
