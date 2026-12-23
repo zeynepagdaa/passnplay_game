@@ -1,19 +1,17 @@
 # Casus Kim?
 
-Casus Kim? dijital bir kutu oyunudur.
-Flutter ile geliştirilmiştir.
-Oyuncular tek telefonu elden ele geçirir.
-İnternet bağlantısı gerekmez.
+Casus Kim?, Flutter ile geliştirilmiş dijital bir kutu oyunudur.
+Oyuncular tek telefonu elden ele geçirerek oynar; internet bağlantısı gerekmez.
 
 ## Özellikler
 
 - En az 3 oyuncu ile oynanır.
 - Casus oranı en fazla %30 olur.
 - Oyunda Ana, Siyah ve Beyaz kartlar vardır.
-- Dahili havuz 1.020  kelime çifti içerir.
+- Dahili havuz 1.020 kelime çifti ve 8 genel etiket içerir.
 - Tek kütüphanede kelime eklenir, düzenlenir, silinir.
 - Türkçe karakter normalizasyonu desteklenir.
-- Özel paketler ilk açılışta kütüphaneye aktarılır.
+- Eski özel paketler ilk açılışta kütüphaneye aktarılır.
 - Kart dağıtımında yeni kelime çifti çekilebilir.
 - Eşit oylarda otomatik yeniden oylama yapılır.
 - Beyaz kart sahibi son şans tahmini yapar.
@@ -24,53 +22,75 @@ Oyuncular tek telefonu elden ele geçirir.
 ## Mimari ve Teknoloji
 
 - **Durum yönetimi:** `Provider` ve `GameProvider` kullanılır.
-- **Kalıcı kayıt:** `SharedPreferences` ile JSON verisi saklanır.
+- **Kalıcı kayıt (hibrit):** Yerleşik kelime havuzu salt okunur `assets/db/seed.db` içinde, özel kelimeler ile düzenleme/gizleme fark kayıtları `user.db` içinde (SQLite) tutulur. Aktif oyun anlık görüntüsü, kayıtlı gruplar, istatistikler ve şikayetler `SharedPreferences` üzerinde JSON olarak saklanır (SQLite açılamazsa kelime kütüphanesi de bu yedek yola düşer).
 - **Otomatik kayıt:** Her faz geçişinde diske yazılır.
 - **Arka plan kaydı:** Uygulama kapanırken durum kaydedilir.
 - **Devam akışı:** `ResumeGate` yarım oyunu açılışta sorar.
-- **Kelime yapısı:** `WordLibrary` sadece farkları saklar.
-- **Çevrimdışı fontlar:** `Fredoka`, `Outfit` ve `Bungee` gömülüdür.
+- **Kelime yapısı:** `WordLibrary` yerleşik havuz üzerine sadece farkları saklar.
+- **Çevrimdışı fontlar:** Tam Türkçe karakter destekli statik `Nunito` ve `Outfit` (`Regular`, `SemiBold`, `Bold`) gömülüdür. `Bungee` kaldırılmış, `ş/Ş/ğ/İ` glifleri eksik olduğu için `Fredoka` yerine `Nunito` kullanılmıştır.
 - **Ağ bağımsızlığı:** `google_fonts` paketi kaldırılmıştır.
 
 ## Güvenlik ve Kararlılık
 
 - Kart dağıtımında arka plana geçince kart gizlenir.
-- Android'de sadece dağıtımda `FLAG_SECURE` açılır.
-- Bu bayrak ekran görüntüsünü ve önizlemeyi kısıtlar.
+- Android'de sadece dağıtımda `FLAG_SECURE` açılır; ekran görüntüsünü ve önizlemeyi kısıtlar.
+- Google bulut yedeği ve cihazdan cihaza veri aktarımı kapatılmıştır (`allowBackup="false"`, `fullBackupContent="false"` ve `android/app/src/main/res/xml/data_extraction_rules.xml`); gizli roller ve yerel veritabanı yedeklere gitmez.
+- Release derlemesinde R8 kod ve kaynak küçültme (`isMinifyEnabled`, `isShrinkResources`) ile `android/app/proguard-rules.pro` etkindir.
 - `PopScope` yanlışlıkla geri basınca çıkış onayı ister.
 - Oylamada geri tuşu önce seçmen listesine döner.
 - Çekmece açıkken geri tuşu çekmeceyi kapatır.
 - Global hata yakalayıcı beklenmeyen hataları kaydeder.
 - Özel hata ekranı release modda bilgi verir.
 
+## Android Yapılandırması
 
+- **Paket adı (`applicationId` / `namespace`):** `com.zeynepagda.casuskim`
+- **Java / Kotlin hedefi:** `17`
+- **NDK sürümü:** `28.2.13676358`
+- **Release imzalama:** `android/key.properties` ve keystore dosyası güvenlik nedeniyle repoda tutulmaz; release derlemesi için yerelde sağlanmalıdır.
 
 ## Kurulum ve Test
 
-Projeyi çalıştırmak için şu komutları kullanın.
+Projeyi çalıştırmak ve test etmek için şu komutları kullanın:
 
 ```bash
 flutter pub get
 flutter analyze
 flutter test
+flutter test test/data
+python tools/test_generate_seed.py
 flutter run
 ```
 
-`MainActivity.kt` değiştiği için projeyi baştan derleyin.
+Release APK almak için (çıktı: `build/app/outputs/flutter-apk/app-release.apk`):
+
+```bash
+flutter build apk --release
+```
+
+`android/` altındaki `MainActivity.kt`, Gradle veya manifest/XML ayarları ile font dosyaları değiştiğinde projeyi temizleyip baştan derleyin:
+
+```bash
+flutter clean
+flutter pub get
+flutter build apk --release
+```
 
 ## Test Kapsamı
 
 - `game_engine_test.dart`: Oyun kurallarını ve turları doğrular.
 - `word_library_test.dart`: Çift doğrulama ve delta kaydını doğrular.
-- `game_provider_test.dart`: Disk kaydı ve geri yüklemeyi doğrular.
+- `game_provider_test.dart`: Disk kaydı, geri yükleme ve kütüphane göçünü doğrular. *(Test ortamında `path_provider` eklentisi tanımlı olmadığından loglarda `MissingPluginException` görülmesi ve testlerin `SharedPreferences` yedek yolundan çalışması beklenen bir durumdur.)*
 - `security_and_pop_test.dart`: Gizlilik, `FLAG_SECURE` ve geri tuşunu doğrular.
+- `test/data/word_repo_test.dart` (ve `test/data/` altındaki diğer testler): SQLite kelime deposu katmanını doğrular.
+- `tools/test_generate_seed.py`: Seed üretimi ile Dart kelime listesinin tutarlılığını kontrol eder.
 
 ## Veritabanı Mimarisi (`seed.db` ve `user.db`)
 
 Uygulama çevrimdışı çalışır ve iki ayrı SQLite veritabanı kullanır:
 
-* **`assets/db/seed.db` (salt okunur):** Yerleşik kelime paketleri ve kelime çiftleri (`word_packs`, `word_pairs`) APK içine gömülü olarak gelir.
-* **`user.db` (okuma/yazma):** Oyuncu istatistikleri, özel paketler, kelime düzenleme/gizleme kayıtları ve uygulama ayarları uygulama cihazda ilk açıldığında Flutter tarafında otomatik oluşturulur.
+- **`assets/db/seed.db` (salt okunur):** Yerleşik kelime paketleri ve kelime çiftleri (`word_packs`, `word_pairs`) APK içine gömülü olarak gelir.
+- **`user.db` (okuma/yazma):** Özel kelimeler ve kelime düzenleme/gizleme kayıtları için uygulama cihazda ilk açıldığında Flutter tarafında otomatik oluşturulur. Aktif oyun durumu, gruplar, istatistikler ve şikayetler şu an `SharedPreferences` üzerinde tutulur (`tools/user.sql` daha geniş şema tasarım referansıdır).
 
 ### Projeyi Sadece Derlemek / Çalıştırmak İçin
 
@@ -83,15 +103,13 @@ flutter run          # veya: flutter build apk --debug
 
 *(Not: `.gitignore` içinde `*.db` kuralı varsa `!assets/db/seed.db` istisnasının bulunduğundan emin olun.)*
 
----
-
 ### Geliştiriciler İçin: `seed.db` Dosyasını Yeniden Üretmek
 
 `tools/` altındaki dosyalar yalnızca dahili kelime havuzu veya şema güncellendiğinde kullanılır (`tools/user.sql` PostgreSQL'de çalıştırılmaz; yalnızca tasarım referansıdır).
 
 **Gereksinimler:**
-* PostgreSQL (`casus_kim` veritabanı, `UTF8` kodlama)
-* Python 3 ve `psycopg2-binary` (`pip install psycopg2-binary`)
+- PostgreSQL (`casus_kim` veritabanı, `UTF8` kodlama)
+- Python 3 ve `psycopg2-binary` (`pip install psycopg2-binary`)
 
 **Adımlar (proje kök dizininde):**
 
@@ -126,11 +144,11 @@ flutter run          # veya: flutter build apk --debug
 4. **PostgreSQL'den SQLite `seed.db` dosyasını dışa aktarın:**
 
    ```powershell
-   python tools/pg_to_sqlite.py --dsn "postgresql://postgres@127.0.0.1:5432/casus_kim" --schema public --out assets/db/seed.db --user-version 1
+   python tools/pg_to_sqlite.py --dsn "postgresql://postgres@127.0.0.1:5432/casus_kim" --schema public --out assets/db/seed.db --user-version 2
    ```
 
-   * Parola gerektiren kurulumlarda `DATABASE_URL` ortam değişkenini veya `postgresql://postgres:SIFRE@127.0.0.1:5432/casus_kim` biçimini kullanın (şifreyi `.sql` dosyalarına veya repoya yazmayın).
-   * `seed.db` her güncellendiğinde `--user-version` değerini ve `lib/data/seed_database.dart` içindeki `SeedDatabase.version` sabitini birlikte artırın.
+   - Parola gerektiren kurulumlarda `DATABASE_URL` ortam değişkenini veya `postgresql://postgres:SIFRE@127.0.0.1:5432/casus_kim` biçimini kullanın (şifreyi `.sql` dosyalarına veya repoya yazmayın).
+   - `seed.db` her güncellendiğinde `--user-version` değerini ve `lib/data/seed_database.dart` içindeki `SeedDatabase.version` sabitini birlikte artırın.
 
 5. **Çıktıyı hızlıca doğrulayın:**
 
@@ -150,11 +168,13 @@ flutter run          # veya: flutter build apk --debug
 
 ### Sık Karşılaşılan Sorunlar
 
-* **`ERROR: character with byte sequence 0x9e in encoding "WIN1254" has no equivalent in encoding "UTF8"`**
+- **`ERROR: character with byte sequence 0x9e in encoding "WIN1254" has no equivalent in encoding "UTF8"`**
   `tools/seed_data.sql` UTF-8 olarak üretilir; Türkçe Windows'ta `psql` varsayılan olarak istemci kodlamasını `WIN1254` kabul ettiği için `Ş` gibi karakterlerde bu hata oluşur (`BEGIN; ... COMMIT;` ve `-v ON_ERROR_STOP=1` nedeniyle işlem geri alınır). `psql` komutundan önce `$env:PGCLIENTENCODING = "UTF8"` ayarlayın. Kalıcı çözüm olarak `tools/seed_data.sql` (veya `tools/generate_seed_sql.py` çıktısının) en üstüne `SET client_encoding = 'UTF8';` ekleyebilirsiniz.
-* **`psql` komutu tanınmıyor (Windows taşınabilir kurulum):**
+- **`psql` komutu tanınmıyor (Windows taşınabilir kurulum):**
   PostgreSQL `PATH` içinde değilse `psql` yerine doğrudan kurulum yolunu yazın (ör. `C:\pgsql\bin\psql.exe`).
-* **`ERROR: relation "word_packs" already exists`:**
+- **`ERROR: relation "word_packs" already exists`:**
   `tools/seed.sql` tabloları yeniden oluşturmadan önce silmez; deneme kurulumunu sıfırlamak için önce `psql ... -c "DROP TABLE IF EXISTS word_pairs, word_packs;"` çalıştırın.
-* **`seed.db` GitHub'a gitmiyor:**
+- **`seed.db` GitHub'a gitmiyor:**
   `.gitignore` dosyasındaki `*.db` kuralının altına `!assets/db/seed.db` satırını ekleyin.
+- **Paket adı değişikliğinden sonra verilerin sıfır görünmesi:**
+  `applicationId` değeri `com.example.casus_oyunu` yerine `com.zeynepagda.casuskim` olarak güncellendiği için Android yeni sürümü ayrı bir uygulama olarak kurar; eski veriler otomatik taşınmaz.
