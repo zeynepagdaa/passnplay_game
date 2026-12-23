@@ -171,7 +171,7 @@ class _VotingScreenState extends State<VotingScreen> {
       appBar: AppBar(
         title: const Text(
           'OYLAMA',
-          style: TextStyle(fontFamily: 'Fredoka', fontWeight: FontWeight.w700),
+          style: TextStyle(fontFamily: 'Nunito', fontWeight: FontWeight.w700),
         ),
         centerTitle: true,
         backgroundColor: Colors.transparent,
@@ -195,7 +195,7 @@ class _VotingScreenState extends State<VotingScreen> {
                     ? 'OYLAMA TAMAMLANDI'
                     : (pickingVoter ? 'KİM OY VERİYOR?' : 'KİMİ ELİYORSUN?'),
                 style: TextStyle(
-                  fontFamily: 'Fredoka',
+                  fontFamily: 'Nunito',
                   fontWeight: FontWeight.w700,
                   color: theme.colorScheme.primary,
                   fontSize: 24,
@@ -346,7 +346,7 @@ class _VotingScreenState extends State<VotingScreen> {
                     child: const Text(
                       'SONUÇLARI GÖR',
                       style: TextStyle(
-                        fontFamily: 'Fredoka',
+                        fontFamily: 'Nunito',
                         fontWeight: FontWeight.w700,
                         fontSize: 16,
                       ),
@@ -600,7 +600,7 @@ class _VoteCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontFamily: 'Fredoka',
+                          fontFamily: 'Nunito',
                           fontWeight: FontWeight.w700,
                           color: disabled ? Colors.white38 : Colors.white,
                           fontSize: 16,

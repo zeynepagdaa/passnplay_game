@@ -148,7 +148,7 @@ class _DealingScreenState extends State<DealingScreen>
                   label: Text(
                     'KARTI ATLA',
                     style: TextStyle(
-                      fontFamily: 'Bungee',
+                      fontFamily: 'Nunito',
                       color: theme.colorScheme.tertiary,
                       fontSize: 14,
                     ),
@@ -206,7 +206,7 @@ class _DealingScreenState extends State<DealingScreen>
             'SIRADAKİ OYUNCU',
             style: TextStyle(
               fontSize: 14,
-              letterSpacing: 1.5,
+              letterSpacing: 0,
               color: Colors.white60,
               fontWeight: FontWeight.bold,
             ),
@@ -215,7 +215,7 @@ class _DealingScreenState extends State<DealingScreen>
           Text(
             playerName,
             style: const TextStyle(
-              fontFamily: 'Bungee',
+              fontFamily: 'Nunito',
               fontSize: 26,
               color: Colors.white,
             ),
@@ -248,7 +248,7 @@ class _DealingScreenState extends State<DealingScreen>
               child: Text(
                 'BEN $playerName, HAZIRIM',
                 style: const TextStyle(
-                  fontFamily: 'Bungee',
+                  fontFamily: 'Nunito',
                   fontSize: 15,
                 ),
               ),

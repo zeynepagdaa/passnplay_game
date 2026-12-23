@@ -1,0 +1,1 @@
+ # Uygulamaya özel R8 / ProGuard kuralları.

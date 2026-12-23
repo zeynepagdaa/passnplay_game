@@ -73,12 +73,12 @@ class GameCard extends StatelessWidget {
                   displayWord,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: 'Bungee',
+                    fontFamily: 'Nunito',
                     fontSize: 28,
                     color: isWhiteCard
                         ? theme.colorScheme.error
                         : theme.colorScheme.secondary,
-                    letterSpacing: 1.5,
+                    letterSpacing: 0,
                   ),
                 ),
                 if (showTag) ...[
@@ -117,7 +117,7 @@ class GameCard extends StatelessWidget {
               child: const Text(
                 'ANLADIM, GİZLE',
                 style: TextStyle(
-                  fontFamily: 'Bungee',
+                  fontFamily: 'Nunito',
                   fontSize: 16,
                 ),
               ),

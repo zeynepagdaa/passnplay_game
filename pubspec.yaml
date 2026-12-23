@@ -28,13 +28,13 @@ flutter:
   assets:
     - assets/db/seed.db
   fonts:
-    - family: Fredoka 
+    - family: Nunito
       fonts:
-        - asset: assets/fonts/Fredoka-Regular.ttf
+        - asset: assets/fonts/Nunito-Regular.ttf
           weight: 400
-        - asset: assets/fonts/Fredoka-SemiBold.ttf
+        - asset: assets/fonts/Nunito-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/Fredoka-Bold.ttf
+        - asset: assets/fonts/Nunito-Bold.ttf
           weight: 700
     - family: Outfit
       fonts:

@@ -203,7 +203,7 @@ class _InitialRoundStartView extends StatelessWidget {
                 const Text(
                   'OYUN HAZIR!',
                   style: TextStyle(
-                    fontFamily: 'Bungee',
+                    fontFamily: 'Nunito',
                     fontSize: 24,
                     color: Colors.white,
                   ),
@@ -235,7 +235,7 @@ class _InitialRoundStartView extends StatelessWidget {
                     child: const Text(
                       'İLK TURU BAŞLAT',
                       style: TextStyle(
-                        fontFamily: 'Bungee',
+                        fontFamily: 'Nunito',
                         fontSize: 16,
                       ),
                     ),

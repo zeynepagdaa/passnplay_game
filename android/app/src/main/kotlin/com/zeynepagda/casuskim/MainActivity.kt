@@ -1,4 +1,4 @@
-package com.example.casus_oyunu
+package com.zeynepagda.casuskim
 
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
