@@ -60,7 +60,7 @@ class PassNPlayApp extends StatelessWidget {
           elevation: 0,
           centerTitle: true,
           titleTextStyle: TextStyle(
-            fontFamily: 'Fredoka',
+            fontFamily: 'Nunito',
             color: Colors.white,
             fontSize: 24,
             fontWeight: FontWeight.w600,
@@ -68,25 +68,25 @@ class PassNPlayApp extends StatelessWidget {
         ),
         textTheme: const TextTheme(
           displayMedium: TextStyle(
-            fontFamily: 'Fredoka',
+            fontFamily: 'Nunito',
             color: Colors.white,
             fontSize: 36,
             fontWeight: FontWeight.bold,
           ),
           headlineLarge: TextStyle(
-            fontFamily: 'Fredoka',
+            fontFamily: 'Nunito',
             color: Colors.white,
             fontSize: 30,
             fontWeight: FontWeight.bold,
           ),
           headlineMedium: TextStyle(
-            fontFamily: 'Fredoka',
+            fontFamily: 'Nunito',
             color: Colors.white,
             fontSize: 24,
             fontWeight: FontWeight.w600,
           ),
           titleLarge: TextStyle(
-            fontFamily: 'Fredoka',
+            fontFamily: 'Nunito',
             color: Colors.white,
             fontSize: 20,
             fontWeight: FontWeight.w600,
@@ -99,7 +99,7 @@ class PassNPlayApp extends StatelessWidget {
           bodyMedium: TextStyle(
             fontFamily: 'Outfit',
             color: Colors.white70,
-            fontSize: 16,
+            fontSize: 17,
           ),
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
@@ -107,8 +107,8 @@ class PassNPlayApp extends StatelessWidget {
             backgroundColor: actionCyan,
             foregroundColor: bgColor,
             textStyle: const TextStyle(
-              fontFamily: 'Fredoka',
-              fontSize: 18,
+              fontFamily: 'Nunito',
+              fontSize: 16,
               fontWeight: FontWeight.w600,
             ),
             padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),

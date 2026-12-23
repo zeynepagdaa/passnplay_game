@@ -86,7 +86,7 @@ class RevealScreen extends StatelessWidget {
                     Text(
                       '${eliminated.name} elendi!',
                       style: const TextStyle(
-                        fontFamily: 'Bungee',
+                        fontFamily: 'Nunito',
                         fontSize: 24,
                         color: Colors.white,
                       ),
@@ -103,7 +103,7 @@ class RevealScreen extends StatelessWidget {
                       child: Text(
                         roleTitle,
                         style: TextStyle(
-                          fontFamily: 'Bungee',
+                          fontFamily: 'Nunito',
                           color: (accentColor == theme.colorScheme.secondary ||
                                   accentColor == theme.colorScheme.primary)
                               ? Colors.black
@@ -142,7 +142,7 @@ class RevealScreen extends StatelessWidget {
                   child: const Text(
                     'DEVAM ET',
                     style: TextStyle(
-                      fontFamily: 'Bungee',
+                      fontFamily: 'Nunito',
                       fontSize: 16,
                     ),
                   ),

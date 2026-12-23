@@ -8,8 +8,56 @@ import '../widgets/report_word_dialog.dart';
 import '../widgets/word_tag_chip.dart';
 import 'home_screen.dart';
 
-class ResultScreen extends StatelessWidget {
+class ResultScreen extends StatefulWidget {
   const ResultScreen({super.key});
+
+  @override
+  State<ResultScreen> createState() => _ResultScreenState();
+}
+
+class _ResultScreenState extends State<ResultScreen> {
+  late final WordPair? _roundPair;
+  late final int _roundNumber;
+  late final bool _isTenRoundCheckpoint;
+  bool _isAdvancing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final provider = context.read<GameProvider>();
+    final round = provider.currentRound;
+    _roundPair = round?.wordPair;
+    _roundNumber = round?.roundNumber ?? 1;
+    _isTenRoundCheckpoint = provider.isTenRoundCheckpoint;
+  }
+
+  void _nextRound(GameProvider provider) {
+    if (_isAdvancing) return;
+    _isAdvancing = true;
+    provider.recordRoundStats();
+    final err = provider.continueNextRound();
+    if (err != null && mounted) {
+      _isAdvancing = false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(err),
+          backgroundColor: Theme.of(context).colorScheme.secondary,
+        ),
+      );
+    }
+  }
+
+  void _finishGame(GameProvider provider) {
+    if (_isAdvancing) return;
+    _isAdvancing = true;
+    provider.recordRoundStats();
+    provider.recordFinalGameStats();
+    provider.resetGame();
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      (route) => false,
+    );
+  }
 
   void _showAddPlayerDialog(BuildContext context, GameProvider provider) {
     final controller = TextEditingController();
@@ -132,18 +180,17 @@ class ResultScreen extends StatelessWidget {
     final provider = context.watch<GameProvider>();
     final rankedPlayers = provider.playersByScoreDesc();
     final theme = Theme.of(context);
-    final round = provider.currentRound;
-    final isRoundPairRemoved = round != null &&
+    final roundPair = _roundPair;
+    final isRoundPairRemoved = roundPair != null &&
         provider.wordReports.any(
           (r) =>
               r.removedFromLibrary &&
               (r.pairId != null
-                  ? r.pairId == round.wordPair.id
-                  : r.pairKey == round.wordPair.key),
+                  ? r.pairId == roundPair.id
+                  : r.pairKey == roundPair.key),
         );
 
-    final currentRoundNum = round?.roundNumber ?? 1;
-    final nextRoundNum = currentRoundNum + 1;
+    final nextRoundNum = _roundNumber + 1;
     final nextButtonLabel = nextRoundNum <= roundsPerBlock
         ? 'SONRAKİ TUR ($nextRoundNum/$roundsPerBlock)'
         : '$nextRoundNum. TURU BAŞLAT';
@@ -162,9 +209,9 @@ class ResultScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (round != null) ...[
+              if (roundPair != null) ...[
                 _RoundWordsCard(
-                  pair: round.wordPair,
+                  pair: roundPair,
                   isRemoved: isRoundPairRemoved,
                 ),
                 const SizedBox(height: 16),
@@ -308,9 +355,9 @@ class ResultScreen extends StatelessWidget {
               const SizedBox(height: 12),
 
               // Alt Aksiyon Butonları (10. Tur Kontrol Noktası veya Normal Sonraki Tur)
-              if (provider.isTenRoundCheckpoint) ...[
+              if (_isTenRoundCheckpoint) ...[
                 Text(
-                  '$currentRoundNum Tur Tamamlandı!',
+                  '$_roundNumber Tur Tamamlandı!',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.headlineMedium?.copyWith(
                     color: theme.colorScheme.tertiary,
@@ -329,15 +376,7 @@ class ResultScreen extends StatelessWidget {
                             borderRadius: BorderRadius.circular(18),
                           ),
                         ),
-                        onPressed: () {
-                          provider.recordRoundStats();
-                          provider.recordFinalGameStats();
-                          provider.resetGame();
-                          Navigator.of(context).pushAndRemoveUntil(
-                            MaterialPageRoute(builder: (_) => const HomeScreen()),
-                            (route) => false,
-                          );
-                        },
+                        onPressed: () => _finishGame(provider),
                         child: const Text('OYUNU BİTİR'),
                       ),
                     ),
@@ -352,18 +391,7 @@ class ResultScreen extends StatelessWidget {
                             borderRadius: BorderRadius.circular(18),
                           ),
                         ),
-                        onPressed: () {
-                          provider.recordRoundStats();
-                          final err = provider.continueNextRound();
-                          if (err != null && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(err),
-                                backgroundColor: theme.colorScheme.secondary,
-                              ),
-                            );
-                          }
-                        },
+                        onPressed: () => _nextRound(provider),
                         child: const Text('DEVAM ET'),
                       ),
                     ),
@@ -380,18 +408,7 @@ class ResultScreen extends StatelessWidget {
                     ),
                     elevation: 0,
                   ),
-                  onPressed: () {
-                    provider.recordRoundStats();
-                    final err = provider.continueNextRound();
-                    if (err != null && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(err),
-                          backgroundColor: theme.colorScheme.secondary,
-                        ),
-                      );
-                    }
-                  },
+                  onPressed: () => _nextRound(provider),
                   child: Text(nextButtonLabel),
                 ),
 

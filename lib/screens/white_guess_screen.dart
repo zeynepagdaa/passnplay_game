@@ -75,7 +75,7 @@ class _WhiteGuessScreenState extends State<WhiteGuessScreen> {
                     Text(
                       '${guesser.name}, yakalandın!',
                       style: const TextStyle(
-                        fontFamily: 'Bungee',
+                        fontFamily: 'Nunito',
                         fontSize: 22,
                         color: Colors.white,
                       ),
@@ -108,7 +108,7 @@ class _WhiteGuessScreenState extends State<WhiteGuessScreen> {
                         textAlign: TextAlign.center,
                         textInputAction: TextInputAction.done,
                         style: TextStyle(
-                          fontFamily: 'Bungee',
+                          fontFamily: 'Nunito',
                           fontSize: 20,
                           color: theme.colorScheme.secondary,
                         ),
@@ -141,7 +141,7 @@ class _WhiteGuessScreenState extends State<WhiteGuessScreen> {
                   child: const Text(
                     'TAHMİNİMİ ONAYLA',
                     style: TextStyle(
-                      fontFamily: 'Bungee',
+                      fontFamily: 'Nunito',
                       fontSize: 16,
                     ),
                   ),

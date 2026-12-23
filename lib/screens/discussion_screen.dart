@@ -13,7 +13,6 @@ class DiscussionScreen extends StatelessWidget {
     final provider = context.watch<GameProvider>();
     final players = provider.players;
 
-
     return Scaffold(
       drawer: const RulesDrawer(),
       appBar: AppBar(
@@ -121,10 +120,14 @@ class DiscussionScreen extends StatelessWidget {
                           backgroundColor: Theme.of(context).colorScheme.surface,
                           foregroundColor: Theme.of(context).colorScheme.primary,
                           side: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
-                          padding: const EdgeInsets.symmetric(vertical: 18),
+                          padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 10),
                         ),
                         onPressed: () => provider.restartDiscussionTurn(),
-                        child: const Text("1 TUR DAHA KONUŞ", textAlign: TextAlign.center),
+                        child: const Text(
+                          "1 TUR DAHA KONUŞ",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 14),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -133,10 +136,14 @@ class DiscussionScreen extends StatelessWidget {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Theme.of(context).colorScheme.secondary, // Kırmızımsı Pembe
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 18),
+                          padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 10),
                         ),
                         onPressed: () => provider.proceedToVoting(),
-                        child: const Text("OYLAMAYA GEÇ", textAlign: TextAlign.center),
+                        child: const Text(
+                          "OYLAMAYA GEÇ",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 14),
+                        ),
                       ),
                     ),
                   ],
@@ -267,8 +274,8 @@ class _SecretPlayerCard extends StatelessWidget {
           color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isActive 
-                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.4) 
+            color: isActive
+                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.4)
                 : Colors.white12,
             width: 1.5,
           ),
@@ -287,7 +294,7 @@ class _SecretPlayerCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: isActive 
+                  color: isActive
                       ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.15)
                       : Colors.white12,
                   shape: BoxShape.circle,
